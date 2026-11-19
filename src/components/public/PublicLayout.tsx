@@ -2,6 +2,7 @@ import { Clock3, Mail, Menu, Phone, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { buildLegalTermsHref } from "../../data/legalPages";
+import { serviceCategorySections } from "../../data/servicePages";
 import { contactDetails } from "../../data/siteContent";
 import { STAFF_SITE_ORIGIN } from "../../lib/siteMode";
 import { useCookieConsent } from "../privacy/CookieConsentContext";
@@ -86,13 +87,34 @@ function PublicLayout({ children, currentPath }: PublicLayoutProps) {
     },
   ];
   const footerPopularServices = [
-    { label: "Brake pads replacement", href: "/services/brake-pads-replacement-front" },
-    { label: "Disc and pad replacement", href: "/services/disc-and-pad-replacement-front" },
-    { label: "Engine oil and filter", href: "/services/engine-oil-and-filter" },
-    { label: "Full service", href: "/services/full-service" },
-    { label: "Engine diagnostic service", href: "/services/engine-diagnostic-service" },
-    { label: "Heating and air conditioning", href: "/services/heating-and-air-conditioning" },
-  ];
+    { label: "Brake pads replacement", serviceId: "brake-pads-front" },
+    {
+      label: "Disc and pad replacement",
+      serviceId: "disc-and-pad-replacement-front",
+    },
+    { label: "Engine oil and filter", serviceId: "engine-oil-filter-replacement" },
+    { label: "Full service", serviceId: "full-service" },
+    {
+      label: "Engine diagnostic service",
+      serviceId: "engine-diagnostic-service",
+    },
+    {
+      label: "Heating and air conditioning",
+      serviceId: "heating-air-conditioning",
+    },
+  ].map((popularService) => {
+    const category = serviceCategorySections.find((section) =>
+      section.serviceIds.includes(popularService.serviceId),
+    );
+    const servicePage = category?.services.find(
+      (service) => service.id === popularService.serviceId,
+    );
+
+    return {
+      label: popularService.label,
+      href: servicePage?.href ?? (category ? `/services#${category.id}` : "/services"),
+    };
+  });
 
   useEffect(() => {
     if (!isMobileMenuOpen) {

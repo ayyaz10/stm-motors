@@ -2,6 +2,7 @@ import {
   ArrowRight,
   BadgeCheck,
   CarFront,
+  ChevronDown,
   Check,
   MapPin,
   ShieldCheck,
@@ -15,8 +16,16 @@ import HeroQuickStartForm from "../components/public/HeroQuickStartForm";
 import PublicLink from "../components/public/PublicLink";
 import { homeFaqStructuredData } from "../data/homeFaqs";
 import { serviceCategorySections } from "../data/servicePages";
+import {
+  createHomepageQuoteHandoff,
+  readHomepageQuoteDraft,
+  saveHomepageQuoteDraft,
+  type HomepageQuoteValues,
+} from "../lib/homepageQuoteHandoff";
+import { isValidUkRegistration, normalizeUkRegistration } from "../lib/dvsaMot";
 import { navigateTo } from "../lib/navigation";
 import { usePageMetadata } from "../lib/seo";
+import { formatPostcode, validatePostcode } from "../utils/postcode";
 
 const heroTrustCards = [
   {
@@ -100,10 +109,7 @@ const serviceCards = serviceCategorySections.map((category) => ({
   ...category,
   ...serviceCardStyles[category.id],
   featuredServices: category.services.slice(0, servicePreviewCount),
-  remainingServicesCount: Math.max(
-    category.services.length - servicePreviewCount,
-    0,
-  ),
+  remainingServices: category.services.slice(servicePreviewCount),
 }));
 
 const vehicleMakes = [
@@ -122,9 +128,9 @@ const teamCommitments = [
 
 const whyChooseUs = [
   {
-    title: "Home and workplace appointments",
+    title: "Mobile appointments at home or work",
     description:
-      "Book the visit around where the car is already parked and avoid the usual garage drop-off and collection routine.",
+      "Choose a time that suits you. We'll come to your home or workplace, saving you a trip to the garage.",
   },
   {
     title: "Straightforward fixed pricing",
@@ -135,11 +141,6 @@ const whyChooseUs = [
     title: "Honest service recommendations",
     description:
       "STM Motors focuses on the work the vehicle actually needs, with practical advice instead of padded invoices.",
-  },
-  {
-    title: "Booking that fits your day",
-    description:
-      "Choose a time that works around your day rather than planning everything around a workshop appointment.",
   },
   {
     title: "Focused mobile car care",
@@ -156,18 +157,17 @@ const whyChooseUs = [
     description:
       "Every appointment is handled with careful workmanship, sensible checks, and a professional on-site service standard.",
   },
-  {
-    title: "Less disruption to your routine",
-    description:
-      "No waiting rooms, no lift planning, and no wasted time collecting the car later if the job can be done on-site.",
-  },
 ];
 
 interface QuoteFormProps {
   variant: "hero" | "cta";
   registration: string;
+  postcode: string;
   onRegistrationChange: (value: string) => void;
+  onPostcodeChange: (value: string) => void;
 }
+
+const postcodeFormatError = "Enter a full UK postcode, for example EH12 5EY.";
 
 const validateQuoteRegistration = (value: string) => {
   const cleaned = value.replace(/\s+/g, "").trim().toUpperCase();
@@ -176,44 +176,63 @@ const validateQuoteRegistration = (value: string) => {
     return "Registration number is required.";
   }
 
-  if (cleaned.length < 2 || cleaned.length > 10 || !/^[A-Z0-9]+$/.test(cleaned)) {
+  if (!isValidUkRegistration(cleaned)) {
     return "Enter a valid registration number.";
   }
 
   return "";
 };
 
+const validateQuotePostcode = (value: string) => {
+  if (!validatePostcode(value)) return postcodeFormatError;
+  return "";
+};
+
 function QuoteForm({
   variant,
   registration,
+  postcode,
   onRegistrationChange,
+  onPostcodeChange,
 }: QuoteFormProps) {
   const fieldIdPrefix = useId();
   const isHero = variant === "hero";
   const isCta = variant === "cta";
-  const [isTouched, setIsTouched] = useState(false);
+  const [touched, setTouched] = useState({ registration: false, postcode: false });
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const registrationError = validateQuoteRegistration(registration);
-  const isFormValid = !registrationError;
+  const postcodeError = validateQuotePostcode(postcode);
+  const isFormValid = !registrationError && !postcodeError;
   const registrationErrorId = `${fieldIdPrefix}-quote-registration-error`;
+  const postcodeErrorId = `${fieldIdPrefix}-quote-postcode-error`;
+  const showRegistrationError = Boolean(registrationError) &&
+    ((touched.registration && Boolean(registration.trim())) || hasSubmitted);
+  const showPostcodeError = Boolean(postcodeError) &&
+    ((touched.postcode && Boolean(postcode.trim())) || hasSubmitted);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setIsTouched(true);
+    setHasSubmitted(true);
+    setTouched({ registration: true, postcode: true });
 
     if (!isFormValid) {
       return;
     }
 
-    const searchParams = new URLSearchParams();
-    const cleanedRegistration = registration.trim().toUpperCase();
+    const canonicalPostcode = formatPostcode(postcode);
+    const quoteValues = { registration, postcode: canonicalPostcode };
+    onPostcodeChange(canonicalPostcode);
+    saveHomepageQuoteDraft(quoteValues);
+    createHomepageQuoteHandoff({
+      registration: normalizeUkRegistration(registration),
+      postcode: canonicalPostcode,
+    });
+    navigateTo("/book");
+  };
 
-    if (cleanedRegistration) {
-      searchParams.set("registration", cleanedRegistration);
-    }
-
-    navigateTo(
-      searchParams.toString() ? `/book?${searchParams.toString()}` : "/book",
-    );
+  const handlePostcodeBlur = () => {
+    setTouched((current) => ({ ...current, postcode: true }));
+    if (!postcodeError) onPostcodeChange(formatPostcode(postcode));
   };
 
   return (
@@ -245,8 +264,7 @@ function QuoteForm({
         </h2>
         {isCta ? (
           <p className="mx-auto mt-4 max-w-2xl text-base leading-7 font-normal text-blue-100 sm:text-lg">
-            Enter your vehicle registration and we will show you pricing for
-            the services available for your car.
+            Enter your vehicle registration and postcode to get started.
           </p>
         ) : null}
       </div>
@@ -258,38 +276,67 @@ function QuoteForm({
             : "relative z-10 mx-auto mt-8 grid max-w-[22.5rem] gap-4 sm:max-w-[24rem]"
         }
       >
-        <label
-          className={
-            isHero
-              ? "relative flex min-h-12 items-center rounded-xl border border-white/16 bg-white px-4 text-slate-900"
-              : "relative flex min-h-14 items-center rounded-2xl border border-white/12 bg-white px-4 text-slate-900"
-          }
-        >
-          <CarFront className="absolute left-3 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            name="registration"
-            required
-            autoCapitalize="characters"
-            placeholder="Enter vehicle registration"
-            className="w-full border-0 bg-transparent pl-7 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
-            value={registration}
-            onChange={(event) => onRegistrationChange(event.target.value)}
-            onBlur={() => setIsTouched(true)}
-            aria-invalid={Boolean(isTouched && registrationError)}
-            aria-describedby={isTouched && registrationError ? registrationErrorId : undefined}
-          />
-        </label>
-        {isTouched && registrationError ? (
-          <p id={registrationErrorId} className="text-sm text-rose-100">
-            {registrationError}
-          </p>
+        <div className="space-y-2">
+          <label
+            className={`relative flex min-h-14 items-center rounded-2xl border bg-white px-4 text-slate-900 ${showRegistrationError ? "border-rose-300" : "border-white/12"}`}
+          >
+            <CarFront className="absolute left-3 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              name="registration"
+              required
+              maxLength={10}
+              autoCapitalize="characters"
+              autoComplete="off"
+              placeholder="Enter vehicle registration"
+              aria-label="Vehicle registration"
+              className="w-full border-0 bg-transparent pl-7 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
+              value={registration}
+              onChange={(event) => onRegistrationChange(event.target.value)}
+              onBlur={() => setTouched((current) => ({ ...current, registration: true }))}
+              aria-invalid={showRegistrationError}
+              aria-describedby={showRegistrationError ? registrationErrorId : undefined}
+            />
+          </label>
+          {showRegistrationError ? (
+            <p id={registrationErrorId} className="text-sm text-rose-100" role="alert">
+              {registrationError}
+            </p>
+          ) : null}
+        </div>
+        {isCta ? (
+          <div className="space-y-2">
+            <label
+              className={`relative flex min-h-14 items-center rounded-2xl border bg-white px-4 text-slate-900 ${showPostcodeError ? "border-rose-300" : "border-white/12"}`}
+            >
+              <MapPin className="absolute left-3 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                name="postcode"
+                required
+                autoComplete="postal-code"
+                autoCapitalize="characters"
+                placeholder="Enter postcode"
+                aria-label="Postcode"
+                className="w-full border-0 bg-transparent pl-7 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
+                value={postcode}
+                onChange={(event) => onPostcodeChange(event.target.value)}
+                onBlur={handlePostcodeBlur}
+                aria-invalid={showPostcodeError}
+                aria-describedby={showPostcodeError ? postcodeErrorId : undefined}
+              />
+            </label>
+            {showPostcodeError ? (
+              <p id={postcodeErrorId} className="text-sm text-rose-100" role="alert">
+                {postcodeError}
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
       <button
         type="submit"
-        disabled={!isFormValid}
         className={
           isHero
             ? "mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 text-base font-semibold text-white transition hover:bg-orange-600"
@@ -332,7 +379,28 @@ function HomePage() {
     structuredData: homeFaqStructuredData,
   });
 
-  const [registration, setRegistration] = useState("");
+  const [quoteValues, setQuoteValues] = useState<HomepageQuoteValues>(() =>
+    readHomepageQuoteDraft(),
+  );
+  const updateQuoteValue = <K extends keyof HomepageQuoteValues>(
+    field: K,
+    value: HomepageQuoteValues[K],
+  ) => {
+    const nextValues = { ...quoteValues, [field]: value };
+    setQuoteValues(nextValues);
+    saveHomepageQuoteDraft(nextValues);
+  };
+  const [expandedServiceCategories, setExpandedServiceCategories] = useState<
+    string[]
+  >([]);
+
+  const toggleServiceCategory = (categoryId: string) => {
+    setExpandedServiceCategories((current) =>
+      current.includes(categoryId)
+        ? current.filter((id) => id !== categoryId)
+        : [...current, categoryId],
+    );
+  };
 
   return (
     <div className="w-full bg-white text-slate-900">
@@ -365,7 +433,12 @@ function HomePage() {
                   />
                 </div>
                 <div className={showOriginalHeroBookingForm ? "hidden" : "block"}>
-                  <HeroQuickStartForm />
+                  <HeroQuickStartForm
+                    registration={quoteValues.registration}
+                    postcode={quoteValues.postcode}
+                    onRegistrationChange={(value) => updateQuoteValue("registration", value)}
+                    onPostcodeChange={(value) => updateQuoteValue("postcode", value)}
+                  />
                 </div>
               </div>
 
@@ -444,7 +517,7 @@ function HomePage() {
             </p>
           </div>
 
-          <div className="mx-auto mt-14 grid max-w-6xl gap-6 md:grid-cols-2 xl:grid-cols-3">
+          <div className="mx-auto mt-14 grid max-w-6xl items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
             {serviceCards.map((service, index) => {
               const isLastTabletCard =
                 serviceCards.length % 2 === 1 && index === serviceCards.length - 1;
@@ -467,13 +540,19 @@ function HomePage() {
                   </h3>
                 </div>
 
-                <div className="flex h-full flex-col p-6">
+                <div className="p-6">
                   <p className="text-sm leading-7 text-slate-600">
                     {service.description}
                   </p>
 
-                  <div className="mt-6 space-y-3">
-                    {service.featuredServices.map((item) => (
+                  <div
+                    id={`${service.id}-service-list`}
+                    className="mt-6 space-y-3"
+                  >
+                    {(expandedServiceCategories.includes(service.id)
+                      ? service.services
+                      : service.featuredServices
+                    ).map((item) => (
                       <PublicLink
                         key={item.href}
                         href={item.href}
@@ -489,15 +568,31 @@ function HomePage() {
                     ))}
                   </div>
 
-                  {service.remainingServicesCount > 0 ? (
-                    <p className="mt-4 text-sm font-semibold text-slate-500">
-                      +{service.remainingServicesCount} more in this category
-                    </p>
+                  {service.remainingServices.length > 0 ? (
+                    <button
+                      type="button"
+                      aria-expanded={expandedServiceCategories.includes(service.id)}
+                      aria-controls={`${service.id}-service-list`}
+                      onClick={() => toggleServiceCategory(service.id)}
+                      className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg text-left text-sm font-semibold text-[#1557b3] underline-offset-4 hover:text-[#0f458f] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1c69d4] focus-visible:ring-offset-4"
+                    >
+                      {expandedServiceCategories.includes(service.id)
+                        ? "Show fewer services"
+                        : `Show ${service.remainingServices.length} more services`}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`h-4 w-4 transition-transform ${
+                          expandedServiceCategories.includes(service.id)
+                            ? "rotate-180"
+                            : ""
+                        }`}
+                      />
+                    </button>
                   ) : null}
 
                   <PublicLink
                     href="/services"
-                    className="mt-auto inline-flex items-center gap-2 pt-6 text-sm font-semibold text-[#1c69d4] underline-offset-4 hover:text-[#1557b3] hover:underline"
+                    className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#1c69d4] underline-offset-4 hover:text-[#1557b3] hover:underline"
                   >
                     Explore {service.title.toLowerCase()}
                     <ArrowRight className="h-4 w-4" />
@@ -628,7 +723,7 @@ function HomePage() {
             </p>
           </div>
 
-          <div className="mx-auto mt-14 grid max-w-6xl gap-5 md:grid-cols-2 xl:grid-cols-4">
+          <div className="mx-auto mt-14 grid max-w-6xl grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {whyChooseUs.map((item) => (
               <article
                 key={item.title}
@@ -699,8 +794,10 @@ function HomePage() {
             <div className="mx-auto max-w-[35rem] sm:max-w-[38rem]">
               <QuoteForm
                 variant="cta"
-                registration={registration}
-                onRegistrationChange={setRegistration}
+                registration={quoteValues.registration}
+                postcode={quoteValues.postcode}
+                onRegistrationChange={(value) => updateQuoteValue("registration", value)}
+                onPostcodeChange={(value) => updateQuoteValue("postcode", value)}
               />
             </div>
           </div>

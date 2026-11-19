@@ -24,9 +24,15 @@ const vehiclePricingState: VehiclePricingLoadState = {
 function WorkSelectionHarness({
   initialSelectedWorks = [],
   pricingState = vehiclePricingState,
+  registration = '',
+  preferredServiceCategoryId,
+  onGoToVehicleStep = jest.fn(),
 }: {
   initialSelectedWorks?: string[];
   pricingState?: VehiclePricingLoadState;
+  registration?: string;
+  preferredServiceCategoryId?: string;
+  onGoToVehicleStep?: () => void;
 }) {
   const [selectedWorks, setSelectedWorks] = useState<string[]>(
     initialSelectedWorks,
@@ -34,7 +40,7 @@ function WorkSelectionHarness({
 
   return (
     <WorkSelection
-      formPlateData={{ registration: "", postcode: "" }}
+      formPlateData={{ registration, postcode: "" }}
       formDetailsData={{
         vehicleModelId: 774,
         make: "Ford",
@@ -47,9 +53,10 @@ function WorkSelectionHarness({
       vehiclePricingState={pricingState}
       selectedWorks={selectedWorks}
       setSelectedWorks={setSelectedWorks}
+      preferredServiceCategoryId={preferredServiceCategoryId}
       goToNextStep={jest.fn()}
       goToPreviousStep={jest.fn()}
-      goToVehicleStep={jest.fn()}
+      goToVehicleStep={onGoToVehicleStep}
     />
   );
 }
@@ -80,6 +87,26 @@ describe("booking work selection pricing", () => {
     ).toBeInTheDocument();
   });
 
+
+  test("shows only available vehicle summary details and offers a change action", async () => {
+    const user = userEvent.setup();
+    const onGoToVehicleStep = jest.fn();
+    render(<WorkSelectionHarness onGoToVehicleStep={onGoToVehicleStep} />);
+
+    expect(screen.getByText("Ford FORD FIESTA")).toBeInTheDocument();
+    expect(screen.getByText("Year 2020 | PETROL")).toBeInTheDocument();
+    expect(screen.queryByText(/to be confirmed/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change vehicle" }));
+    expect(onGoToVehicleStep).toHaveBeenCalledTimes(1);
+  });
+  test("includes registration in the summary for the number plate method", () => {
+    render(<WorkSelectionHarness registration="AB12CDE" />);
+    expect(screen.getByText("Registration AB12CDE | Year 2020 | PETROL")).toBeInTheDocument();
+  });
+  test("carries the homepage service category into service selection for review", () => {
+    render(<WorkSelectionHarness preferredServiceCategoryId="brake-services" />);
+    expect(screen.getByText("Selected on the homepage. Choose the service you need from this category.")).toBeInTheDocument();
+  });
   test("shows the from-price disclaimer for variable repair pricing", () => {
     const fromPricingState: VehiclePricingLoadState = {
       status: "success",

@@ -1,11 +1,20 @@
 import {
   buildStaffPortalUrl,
   canAccessStaffRoute,
+  getStaffBasePath,
   mapLegacyStaffPath,
   sanitizeStaffWorkflowSearch,
+  stripStaffBasePath,
 } from "./staffPortal";
 
 describe("staff portal routing and permissions", () => {
+  test("supports the nested /staff deployment while retaining staff subdomain routes", () => {
+    const basePath = getStaffBasePath("/staff/operations/jobs", "stmmotors.com");
+    expect(basePath).toBe("/staff");
+    expect(stripStaffBasePath("/staff/operations/jobs", basePath)).toBe("/operations/jobs");
+    expect(getStaffBasePath("/staff/dashboard", "staff.stmmotors.com")).toBe("");
+  });
+
   test("maps legacy marketplace, Ops and Mechanic routes", () => {
     expect(mapLegacyStaffPath("/admin/vehicles")).toBe("/marketplace/vehicles");
     expect(mapLegacyStaffPath("/admin/vehicles/123e4567-e89b-12d3-a456-426614174000/edit")).toBe("/marketplace/vehicles/123e4567-e89b-12d3-a456-426614174000/edit");

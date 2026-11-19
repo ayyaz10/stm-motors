@@ -14,8 +14,10 @@ import {
   allowedRolesForStaffRoute,
   canAccessStaffRoute,
   defaultRouteForRole,
+  getStaffBasePath,
   mapLegacyStaffPath,
   sanitizeStaffWorkflowSearch,
+  stripStaffBasePath,
 } from "./lib/staffPortal";
 import { STAFF_SITE_ORIGIN } from "./lib/siteMode";
 import MechanicDashboardPage from "./pages/MechanicDashboardPage";
@@ -77,8 +79,10 @@ function StaffApp() {
     return () => { active = false; };
   }, [session]);
 
-  const mappedPath = mapLegacyStaffPath(location.pathname);
-  const pathname = mappedPath ?? location.pathname;
+  const basePath = getStaffBasePath(location.pathname);
+  const appPathname = stripStaffBasePath(location.pathname, basePath);
+  const mappedPath = mapLegacyStaffPath(appPathname);
+  const pathname = mappedPath ?? appPathname;
   const search = sanitizeStaffWorkflowSearch(location.search);
 
   useEffect(() => {
@@ -101,11 +105,16 @@ function StaffApp() {
     navigateTo(defaultRouteForRole(profile.role), true);
   }, [pathname, sessionLoading, profileLoading, session, profile]);
 
+  useEffect(() => {
+    if (pathname !== "/" || sessionLoading || profileLoading) return;
+    navigateTo(session && profile ? defaultRouteForRole(profile.role) : STAFF_PORTAL_ROUTES.login, true);
+  }, [pathname, sessionLoading, profileLoading, session, profile]);
+
   const signOut = async () => {
     try { await signOutStaff(); } finally { setSession(null); setProfile(null); navigateTo(STAFF_PORTAL_ROUTES.login, true); }
   };
 
-  if (pathname === STAFF_PORTAL_ROUTES.acceptInvite) return <MarketplaceAcceptInvitePage canonicalOrigin={STAFF_SITE_ORIGIN} canonicalPath={STAFF_PORTAL_ROUTES.acceptInvite} successHref={STAFF_PORTAL_ROUTES.dashboard} />;
+  if (pathname === STAFF_PORTAL_ROUTES.acceptInvite) return <MarketplaceAcceptInvitePage canonicalOrigin={STAFF_SITE_ORIGIN} canonicalPath={STAFF_PORTAL_ROUTES.acceptInvite} successHref={basePath ? `${basePath}${STAFF_PORTAL_ROUTES.dashboard}` : STAFF_PORTAL_ROUTES.dashboard} />;
   if (pathname === STAFF_PORTAL_ROUTES.acceptMechanicInvite) return <StaffMechanicInvitePage />;
 
   if (pathname === STAFF_PORTAL_ROUTES.login) {

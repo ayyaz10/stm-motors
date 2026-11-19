@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import type { BookingAvailabilityDay } from "./availability";
+import type { MarketingReferralSource } from "./referralSources";
 
 export type JobStatus =
   | "unassigned"
@@ -88,7 +89,8 @@ export interface BookingAssignmentCandidate {
   availability: BookingAvailabilityDay[];
   availability_note: string | null;
   work_notes: string | null;
-  vehicle_driveable: "yes" | "no" | null;
+  referral_source: MarketingReferralSource | null;
+  referral_details: string | null;
   existing_job: AssignmentCandidateJob | null;
 }
 
@@ -341,7 +343,7 @@ export async function fetchBookingAssignmentCandidates(): Promise<
   const { data: bookings, error: bookingsError } = await supabase
     .from("bookings")
     .select(
-      "id, booking_number, full_name, phone, email, car_registration, created_at, total_price, quoted_price, pricing_type, selected_services, availability, availability_note, work_notes, vehicle_driveable",
+      "id, booking_number, full_name, phone, email, car_registration, created_at, total_price, quoted_price, pricing_type, selected_services, availability, availability_note, work_notes, referral_source, referral_details",
     )
     .order("created_at", { ascending: false })
     .limit(50);
@@ -486,7 +488,8 @@ export async function fetchBookingAssignmentCandidates(): Promise<
     availability: (booking.availability ?? []) as BookingAvailabilityDay[],
     availability_note: booking.availability_note,
     work_notes: booking.work_notes,
-    vehicle_driveable: booking.vehicle_driveable,
+    referral_source: booking.referral_source,
+    referral_details: booking.referral_details,
     existing_job: jobsByBookingId.get(booking.id) ?? null,
   }));
 }

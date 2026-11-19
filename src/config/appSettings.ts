@@ -1,4 +1,4 @@
 export const appSettings = {
-  numberPlateEnabled: false,
+  numberPlateEnabled: true,
   carDetailsEnabled: true,
 };

@@ -3,6 +3,8 @@ import Select, {
   type SingleValue,
   type StylesConfig,
 } from "react-select";
+import CreatableSelect from "react-select/creatable";
+import { findCatalogueFuel, findCatalogueMake, findCatalogueModel, formatDvsaEngineLabel, formatEngineOptionLabels, isPureElectricFuel, normalizeVehicleText } from "../../lib/vehicleNormalization";
 import {
   fetchVehicleMakes,
   fetchVehicleMetadataForModels,
@@ -11,6 +13,7 @@ import {
   type VehicleModelMetadata,
   type VehicleModelRecord,
 } from "../../lib/vehicles";
+import type { DvsaYearSuggestion } from "../../lib/dvsaMot";
 import validatePostcode, { formatPostcode } from "../../utils/postcode";
 
 interface CarDetailsFormData {
@@ -32,6 +35,8 @@ interface CarDetailsFormProps {
   setDisabled: (key: DisabledField, value: boolean) => void;
   goToNextStep: () => void;
   goToPreviousStep: () => void;
+  yearSuggestion?: DvsaYearSuggestion | null;
+  hasDvsaVehicle?: boolean;
 }
 
 interface SelectOption {
@@ -136,17 +141,6 @@ const clearLegacyVehicleCache = () => {
   }
 };
 
-const isPureElectricFuel = (fuel: string) => {
-  const normalizedFuel = fuel.trim().toLowerCase();
-
-  return (
-    normalizedFuel.includes("electric") &&
-    !normalizedFuel.includes("hybrid") &&
-    !normalizedFuel.includes("petrol") &&
-    !normalizedFuel.includes("diesel")
-  );
-};
-
 function CarDetailsForm({
   formData,
   setFormData,
@@ -154,6 +148,8 @@ function CarDetailsForm({
   setDisabled,
   goToNextStep,
   goToPreviousStep,
+  yearSuggestion = null,
+  hasDvsaVehicle = false,
 }: CarDetailsFormProps) {
   const [postcodeError, setPostcodeError] = useState("");
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -169,9 +165,6 @@ function CarDetailsForm({
   const [loadedModelsMakeId, setLoadedModelsMakeId] = useState<number | null>(
     null,
   );
-  const [loadedMetadataMakeId, setLoadedMetadataMakeId] = useState<
-    number | null
-  >(null);
   const [apiError, setApiError] = useState("");
 
   useEffect(() => {
@@ -220,8 +213,7 @@ function CarDetailsForm({
     };
   }, []);
 
-  const selectedMake =
-    makes.find((make) => make.name === formData.make) || null;
+  const selectedMake = findCatalogueMake(formData.make, makes);
 
   useEffect(() => {
     let ignore = false;
@@ -231,14 +223,12 @@ function CarDetailsForm({
         setModels([]);
         setMetadataByModelId({});
         setLoadedModelsMakeId(null);
-        setLoadedMetadataMakeId(null);
         return;
       }
 
       try {
         setModelsLoading(true);
         setLoadedModelsMakeId(null);
-        setLoadedMetadataMakeId(null);
         setApiError("");
 
         const vehicleModels = await fetchVehicleModels(selectedMake.id);
@@ -277,13 +267,11 @@ function CarDetailsForm({
     const loadMetadata = async () => {
       if (!models.length) {
         setMetadataByModelId({});
-        setLoadedMetadataMakeId(null);
         return;
       }
 
       try {
         setMetadataLoading(true);
-        setLoadedMetadataMakeId(null);
         setApiError("");
 
         const metadata = await fetchVehicleMetadataForModels(
@@ -292,7 +280,6 @@ function CarDetailsForm({
 
         if (!ignore) {
           setMetadataByModelId(metadata);
-          setLoadedMetadataMakeId(selectedMake?.id ?? null);
         }
       } catch (error) {
         console.error("Failed to fetch vehicle metadata:", error);
@@ -332,21 +319,29 @@ function CarDetailsForm({
         label: make.name,
       }));
 
-    return [...top, ...rest];
-  }, [makes]);
+    const options: SelectOption[] = [...top, ...rest];
+    if (formData.make && !options.some((option) => normalizeVehicleText(option.value) === normalizeVehicleText(formData.make))) {
+      options.unshift({ value: formData.make, label: formData.make });
+    }
+    return options;
+  }, [formData.make, makes]);
+
+  const matchedCatalogueModel = selectedMake && loadedModelsMakeId === selectedMake.id
+    ? findCatalogueModel(selectedMake.name, formData.model, models, formData.vehicleModelId)
+    : null;
 
   const modelOptions = useMemo<SelectOption[]>(
-    () =>
-      models.map((model) => ({
-        value: model.name,
-        label: model.name,
-        recordId: model.id,
-      })),
-    [models],
+    () => {
+      const options: SelectOption[] = models.map((model) => ({ value: model.name, label: model.name, recordId: model.id }));
+      if (formData.model && !matchedCatalogueModel && !options.some((option) => normalizeVehicleText(option.value) === normalizeVehicleText(formData.model))) {
+        options.unshift({ value: formData.model, label: formData.model });
+      }
+      return options;
+    },
+    [formData.model, matchedCatalogueModel, models],
   );
 
-  const selectedModel =
-    models.find((model) => model.name === formData.model) || null;
+  const selectedModel = matchedCatalogueModel;
 
   useEffect(() => {
     if (selectedModel && formData.vehicleModelId !== selectedModel.id) {
@@ -371,23 +366,30 @@ function CarDetailsForm({
     [],
   );
 
-  const fuelOptions = useMemo<SelectOption[]>(
-    () =>
-      (selectedModelMetadata?.fuels || []).map((fuel) => ({
-        value: fuel.fuel_type,
-        label: fuel.fuel_type,
-      })),
-    [selectedModelMetadata],
-  );
+  const fuelOptions = useMemo<SelectOption[]>(() => {
+    const options = (selectedModelMetadata?.fuels || []).map((fuel) => ({ value: fuel.fuel_type, label: fuel.fuel_type }));
+    const matchingFuel = selectedModelMetadata ? findCatalogueFuel(formData.fuel, selectedModelMetadata.fuels) : null;
+    if (formData.fuel && !matchingFuel && !options.some((option) => normalizeVehicleText(option.value) === normalizeVehicleText(formData.fuel))) {
+      options.unshift({ value: formData.fuel, label: formData.fuel });
+    }
+    return options;
+  }, [formData.fuel, selectedModelMetadata]);
 
-  const engineOptions = useMemo<SelectOption[]>(
-    () =>
-      (selectedModelMetadata?.engineSizes || []).map((engineSize) => ({
-        value: engineSize.engine_size_desc,
-        label: engineSize.engine_size_desc,
-      })),
-    [selectedModelMetadata],
-  );
+  const engineOptions = useMemo<SelectOption[]>(() => {
+    const engines = selectedModelMetadata?.engineSizes || [];
+    const labels = formatEngineOptionLabels(engines);
+    const options: SelectOption[] = engines.map((engineSize, index) => ({
+      value: engineSize.engine_size_simple != null && engineSize.engine_size_simple > 0 ? `${engineSize.engine_size_simple} cc` : engineSize.engine_size_desc,
+      label: labels[index],
+      recordId: engineSize.id,
+    }));
+    if (formData.engine && !options.some((option) => normalizeVehicleText(option.value) === normalizeVehicleText(formData.engine))) {
+      const cc = formData.engine.match(/^\s*(\d+)\s*cc\s*$/i)?.[1];
+      const label = cc ? formatDvsaEngineLabel(Number(cc)) : formData.engine;
+      options.unshift({ value: formData.engine, label });
+    }
+    return options;
+  }, [formData.engine, selectedModelMetadata]);
 
   const yearOptions = useMemo<SelectOption[]>(() => {
     const metadataYearOptions = (selectedModelMetadata?.years || []).map(
@@ -397,186 +399,53 @@ function CarDetailsForm({
       }),
     );
 
-    return metadataYearOptions.length ? metadataYearOptions : fallbackYearOptions;
-  }, [fallbackYearOptions, selectedModelMetadata]);
-
-  const canSkipEngineSelection =
-    isPureElectricFuel(formData.fuel) || engineOptions.length === 0;
+    const options = metadataYearOptions.length ? metadataYearOptions : fallbackYearOptions;
+    if (yearSuggestion && options.some((option) => option.value === yearSuggestion.year)) {
+      const basis = yearSuggestion.basis === "manufacture"
+        ? "manufacture year"
+        : yearSuggestion.basis === "first-used"
+          ? "first used year"
+          : "registration year";
+      const suggestion = options.find((option) => option.value === yearSuggestion.year)!;
+      suggestion.label = `${yearSuggestion.year} - ${basis} (confirm model year)`;
+    }
+    if (formData.year && !options.some((option) => option.value === formData.year)) options.unshift({ value: formData.year, label: formData.year });
+    return options;
+  }, [fallbackYearOptions, formData.year, selectedModelMetadata, yearSuggestion]);
 
   useEffect(() => {
-    if (!hasLoadedMakes || !makes.length || makesLoading || !formData.make) {
-      return;
+    if (hasLoadedMakes && formData.make && selectedMake && formData.make !== selectedMake.name) {
+      setFormData((prev) => ({ ...prev, make: selectedMake.name }));
+    }
+    if (selectedMake && loadedModelsMakeId === selectedMake.id && selectedModel && formData.model !== selectedModel.name) {
+      setFormData((prev) => ({ ...prev, model: selectedModel.name, vehicleModelId: selectedModel.id }));
+    }
+    if (selectedModelMetadata && formData.fuel) {
+      const matchedFuel = findCatalogueFuel(formData.fuel, selectedModelMetadata.fuels);
+      if (matchedFuel && formData.fuel !== matchedFuel.fuel_type) setFormData((prev) => ({ ...prev, fuel: matchedFuel.fuel_type }));
     }
 
-    const makeExists = makes.some((make) => make.name === formData.make);
-
-    if (!makeExists) {
-      setFormData((prev) => ({
-        ...prev,
-        vehicleModelId: null,
-        make: "",
-        model: "",
-        fuel: "",
-        engine: "",
-        year: "",
-      }));
-
-      setDisabled("model", true);
-      setDisabled("fuel", true);
-      setDisabled("engine", true);
-      setDisabled("year", true);
+    if (selectedModelMetadata && formData.year) {
+      const matchedYear = selectedModelMetadata.years.find((item) => String(item.year) === formData.year);
+      if (matchedYear && formData.year !== String(matchedYear.year)) setFormData((prev) => ({ ...prev, year: String(matchedYear.year) }));
     }
-  }, [
-    formData.make,
-    hasLoadedMakes,
-    makes,
-    makesLoading,
-    setDisabled,
-    setFormData,
-  ]);
+  }, [formData.fuel, formData.make, formData.model, formData.year, hasLoadedMakes, loadedModelsMakeId, selectedMake, selectedModel, selectedModelMetadata, setFormData]);
 
   useEffect(() => {
-    if (
-      !selectedMake ||
-      loadedModelsMakeId !== selectedMake.id ||
-      (modelsLoading && !models.length) ||
-      !formData.model
-    ) {
-      return;
-    }
-
-    const modelExists = models.some((model) => model.name === formData.model);
-
-    if (!modelExists) {
-      setFormData((prev) => ({
-        ...prev,
-        vehicleModelId: null,
-        model: "",
-        fuel: "",
-        engine: "",
-        year: "",
-      }));
-
-      setDisabled("fuel", true);
-      setDisabled("engine", true);
-      setDisabled("year", true);
-    }
-  }, [
-    formData.model,
-    loadedModelsMakeId,
-    models,
-    modelsLoading,
-    selectedMake,
-    setDisabled,
-    setFormData,
-  ]);
-
-  useEffect(() => {
-    if (!formData.model) {
-      return;
-    }
-
-    if (metadataLoading) {
-      setDisabled("fuel", true);
-      setDisabled("engine", true);
-      setDisabled("year", true);
-      return;
-    }
-
-    const hasFuelOptions = fuelOptions.length > 0;
-
-    setDisabled("fuel", !hasFuelOptions);
-    setDisabled("engine", !formData.fuel || canSkipEngineSelection);
-    setDisabled(
-      "year",
-      !formData.fuel || (!canSkipEngineSelection && !formData.engine),
-    );
-  }, [
-    canSkipEngineSelection,
-    formData.engine,
-    formData.fuel,
-    formData.model,
-    fuelOptions.length,
-    metadataLoading,
-    setDisabled,
-  ]);
-
-  useEffect(() => {
-    if (
-      !selectedMake ||
-      loadedMetadataMakeId !== selectedMake.id ||
-      !formData.fuel
-    ) {
-      return;
-    }
-
-    const fuelExists = fuelOptions.some((option) => option.value === formData.fuel);
-
-    if (!fuelExists) {
-      setFormData((prev) => ({
-        ...prev,
-        fuel: "",
-        engine: "",
-        year: "",
-      }));
-    }
-  }, [formData.fuel, fuelOptions, loadedMetadataMakeId, selectedMake, setFormData]);
-
-  useEffect(() => {
-    if (
-      !selectedMake ||
-      loadedMetadataMakeId !== selectedMake.id ||
-      !formData.engine
-    ) {
-      return;
-    }
-
-    const engineExists = engineOptions.some(
-      (option) => option.value === formData.engine,
-    );
-
-    if (!engineExists) {
-      setFormData((prev) => ({
-        ...prev,
-        engine: "",
-        year: "",
-      }));
-    }
-  }, [
-    engineOptions,
-    formData.engine,
-    loadedMetadataMakeId,
-    selectedMake,
-    setFormData,
-  ]);
-
-  useEffect(() => {
-    if (
-      !selectedMake ||
-      loadedMetadataMakeId !== selectedMake.id ||
-      !formData.year
-    ) {
-      return;
-    }
-
-    const yearExists = yearOptions.some((option) => option.value === formData.year);
-
-    if (!yearExists) {
-      setFormData((prev) => ({
-        ...prev,
-        year: "",
-      }));
-    }
-  }, [formData.year, loadedMetadataMakeId, selectedMake, setFormData, yearOptions]);
+    setDisabled("model", !formData.make);
+    setDisabled("fuel", !formData.model);
+    setDisabled("engine", !formData.fuel || isPureElectricFuel(formData.fuel));
+    setDisabled("year", !formData.fuel);
+  }, [formData.fuel, formData.make, formData.model, setDisabled]);
 
   const validatePostcodeField = (postcode: string) => {
     if (!postcode.trim()) {
-      setPostcodeError("Postcode is required.");
+      setPostcodeError("Enter a full UK postcode, for example EH12 5EY.");
       return false;
     }
 
     if (!validatePostcode(postcode)) {
-      setPostcodeError("Enter a valid UK postcode such as SW1A 1AA.");
+      setPostcodeError("Enter a full UK postcode, for example EH12 5EY.");
       return false;
     }
 
@@ -625,7 +494,6 @@ function CarDetailsForm({
   const handleFuelChange = (selectedOption: SingleValue<SelectOption>) => {
     const value = selectedOption?.value || "";
     const isElectric = isPureElectricFuel(value);
-    const requiresEngineSelection = !isElectric && engineOptions.length > 0;
 
     setFormData((prev) => ({
       ...prev,
@@ -634,8 +502,8 @@ function CarDetailsForm({
       year: "",
     }));
 
-    setDisabled("engine", !value || !requiresEngineSelection);
-    setDisabled("year", !value ? true : requiresEngineSelection);
+    setDisabled("engine", !value || isElectric);
+    setDisabled("year", !value);
   };
 
   const handleEngineChange = (selectedOption: SingleValue<SelectOption>) => {
@@ -647,7 +515,7 @@ function CarDetailsForm({
       year: "",
     }));
 
-    setDisabled("year", !value);
+    setDisabled("year", !formData.fuel);
   };
 
   const handleYearChange = (selectedOption: SingleValue<SelectOption>) => {
@@ -697,10 +565,9 @@ function CarDetailsForm({
       "postcode",
     ];
     const allFieldsFilled = requiredFields.every((field) => Boolean(formData[field]));
-    const hasRequiredEngine = canSkipEngineSelection ? true : Boolean(formData.engine);
     const isPostcodeValid = validatePostcode(formData.postcode || "");
 
-    return allFieldsFilled && hasRequiredEngine && isPostcodeValid;
+    return allFieldsFilled && isPostcodeValid;
   };
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -725,9 +592,7 @@ function CarDetailsForm({
     ];
 
     const allFieldsFilled = requiredFields.every((field) => Boolean(formData[field]));
-    const hasRequiredEngine = canSkipEngineSelection ? true : Boolean(formData.engine);
-
-    if (allFieldsFilled && hasRequiredEngine && isPostcodeValid) {
+    if (allFieldsFilled && isPostcodeValid) {
       goToNextStep();
     }
   };
@@ -747,11 +612,14 @@ function CarDetailsForm({
           <label className="public-label" htmlFor="make">
             Make
           </label>
-          <Select
+          <CreatableSelect
             inputId="make"
             options={makeOptions}
-            value={makeOptions.find((option) => option.value === formData.make) || null}
+            value={makeOptions.find((option) => normalizeVehicleText(option.value) === normalizeVehicleText(formData.make)) || null}
             onChange={handleMakeChange}
+            onCreateOption={(value) => handleMakeChange({ value, label: value })}
+            formatCreateLabel={(value) => `Use ${value}`}
+            isValidNewOption={(input) => Boolean(formData.make) && !makeOptions.some((option) => normalizeVehicleText(option.value) === normalizeVehicleText(input))}
             isLoading={makesLoading}
             isSearchable
             placeholder={makesLoading ? "Loading makes..." : "Select a make"}
@@ -768,11 +636,14 @@ function CarDetailsForm({
           <label className="public-label" htmlFor="model">
             Model
           </label>
-          <Select
+          <CreatableSelect
             inputId="model"
             options={modelOptions}
-            value={modelOptions.find((option) => option.value === formData.model) || null}
+            value={modelOptions.find((option) => option.recordId === selectedModel?.id) || modelOptions.find((option) => normalizeVehicleText(option.value) === normalizeVehicleText(formData.model)) || null}
             onChange={handleModelChange}
+            onCreateOption={(value) => handleModelChange({ value, label: value })}
+            formatCreateLabel={(value) => `Use ${value}`}
+            isValidNewOption={(input) => Boolean(input.trim()) && !models.some((model) => findCatalogueModel(selectedMake?.name || "", input, [model])) && !modelOptions.some((option) => normalizeVehicleText(option.value) === normalizeVehicleText(input))}
             isLoading={modelsLoading}
             isSearchable
             isDisabled={disabledStates.model || modelsLoading || !formData.make}
@@ -796,18 +667,20 @@ function CarDetailsForm({
           <label className="public-label" htmlFor="fuel">
             Fuel type
           </label>
-          <Select
+          <CreatableSelect
             inputId="fuel"
             options={fuelOptions}
-            value={fuelOptions.find((option) => option.value === formData.fuel) || null}
+            value={fuelOptions.find((option) => normalizeVehicleText(option.value) === normalizeVehicleText(formData.fuel)) || (selectedModelMetadata && (() => { const match = findCatalogueFuel(formData.fuel, selectedModelMetadata.fuels); return match ? fuelOptions.find((option) => option.value === match.fuel_type) || null : null; })()) || null}
             onChange={handleFuelChange}
+            onCreateOption={(value) => handleFuelChange({ value, label: value })}
+            formatCreateLabel={(value) => `Use ${value}`}
+            isValidNewOption={(input) => Boolean(input.trim()) && !selectedModelMetadata?.fuels.some((fuel) => findCatalogueFuel(input, [fuel])) && !fuelOptions.some((option) => normalizeVehicleText(option.value) === normalizeVehicleText(input))}
             isLoading={metadataLoading}
             isSearchable
             isDisabled={
               disabledStates.fuel ||
               metadataLoading ||
-              !formData.model ||
-              !fuelOptions.length
+              !formData.model
             }
             placeholder={
               !formData.model
@@ -815,7 +688,7 @@ function CarDetailsForm({
                 : metadataLoading
                   ? "Loading fuel types..."
                   : !fuelOptions.length
-                    ? "No fuel data available"
+                    ? "Select or enter a fuel type"
                     : "Select a fuel type"
             }
             styles={selectStyles}
@@ -829,31 +702,33 @@ function CarDetailsForm({
           <label className="public-label" htmlFor="engine">
             Engine size
           </label>
-          <Select
+          <CreatableSelect
             inputId="engine"
             options={engineOptions}
             value={
-              engineOptions.find((option) => option.value === formData.engine) || null
+              engineOptions.find((option) => normalizeVehicleText(option.value) === normalizeVehicleText(formData.engine)) || null
             }
             onChange={handleEngineChange}
+            onCreateOption={(value) => handleEngineChange({ value, label: value })}
+            formatCreateLabel={(value) => `Use ${value}`}
+            isValidNewOption={(input) => Boolean(input.trim()) && !engineOptions.some((option) => normalizeVehicleText(option.value) === normalizeVehicleText(input))}
             isLoading={metadataLoading}
             isSearchable
             isDisabled={
               disabledStates.engine ||
               metadataLoading ||
-              !formData.fuel ||
-              canSkipEngineSelection
+              !formData.fuel
             }
             placeholder={
               isPureElectricFuel(formData.fuel)
                 ? "Not needed for electric vehicles"
                 : metadataLoading
                   ? "Loading engine sizes..."
-                  : !engineOptions.length
-                    ? "No engine selection needed"
-                    : !formData.fuel
-                      ? "Select fuel type first"
-                      : "Select an engine size"
+                  : !formData.fuel
+                    ? "Select fuel type first"
+                    : !engineOptions.length
+                      ? "Optional: enter if known"
+                      : "Select an engine size (optional)"
             }
             styles={selectStyles}
             className={selectFieldClassName}
@@ -866,6 +741,15 @@ function CarDetailsForm({
           <label className="public-label" htmlFor="year">
             Model year
           </label>
+          {yearSuggestion ? (
+            <p className="text-sm text-[var(--public-muted)]">
+              DVSA {yearSuggestion.basis === "manufacture" ? "manufacture date" : yearSuggestion.basis === "first-used" ? "first-used date" : "registration date"} suggests {yearSuggestion.year}. {yearOptions.some((option) => option.value === yearSuggestion.year) ? "Choose it below to confirm the model year, or select a different year." : "That year is not listed for this catalogue model. Please choose the correct supported model year below."}
+            </p>
+          ) : hasDvsaVehicle ? (
+            <p className="text-sm text-[var(--public-muted)]">
+              DVSA did not provide a reliable date to suggest a year. Select the model year manually.
+            </p>
+          ) : null}
           <Select
             inputId="year"
             options={yearOptions}
@@ -875,17 +759,14 @@ function CarDetailsForm({
             isSearchable
             isDisabled={
               disabledStates.year ||
-              metadataLoading ||
-              (!canSkipEngineSelection && !formData.engine)
+              metadataLoading
             }
             placeholder={
               !formData.fuel
                 ? "Select fuel type first"
                 : metadataLoading
                   ? "Loading years..."
-                  : !canSkipEngineSelection && !formData.engine
-                    ? "Select engine first"
-                    : "Select a year"
+                  : "Select a year"
             }
             styles={selectStyles}
             className={selectFieldClassName}
@@ -944,3 +825,4 @@ function CarDetailsForm({
 }
 
 export default CarDetailsForm;
+

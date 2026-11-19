@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import NumberPlateForm from "../components/forms/NumberPlateForm";
 import CarDetailsForm from "../components/forms/CarDetailsForm";
 import WorkSelection from "../components/Steps/WorkSelection";
@@ -20,7 +20,13 @@ import {
 } from "../lib/availability";
 import { usePageMetadata } from "../lib/seo";
 import { useVehicleServicePricing } from "../lib/useVehicleServicePricing";
-import validatePostcode from "../utils/postcode";
+import { formatPostcode } from "../utils/postcode";
+import type { MarketingReferralSource } from "../lib/referralSources";
+import { getDvsaYearSuggestion, mapDvsaVehicleResponse, type DvsaVehicle } from "../lib/dvsaMot";
+import { isPureElectricFuel } from "../lib/vehicleNormalization";
+import { consumeHomepageQuoteHandoff } from "../lib/homepageQuoteHandoff";
+import { checkPostcodeCoverage, type PostcodeCoverageResult } from "../lib/postcodeLookup";
+import { validatePostcode } from "../utils/postcode";
 
 const STORAGE_KEY = "carSelectionData";
 const activeBookingServiceIds = services
@@ -56,7 +62,8 @@ const initialUserDetails = {
   postcode: "",
   carRegistration: "",
   workNotes: "",
-  vehicleDriveable: "" as "" | "yes" | "no",
+  referralSource: "" as MarketingReferralSource | "",
+  referralDetails: "",
 };
 
 const stepHeadings: Record<number, string> = {
@@ -70,7 +77,7 @@ const stepHeadings: Record<number, string> = {
 const normalizeRegistration = (value: string) =>
   value.replace(/\s+/g, "").trim().toUpperCase();
 
-const normalizePostcode = (value: string) => value.trim().toUpperCase();
+const normalizePostcode = (value: string) => formatPostcode(value);
 
 const todayDateKey = () => {
   const date = new Date();
@@ -148,16 +155,7 @@ const isKnownService = (serviceId: string) =>
 const findServiceCategoryById = (categoryId: string) =>
   bookingServiceSections.find((section) => section.id === categoryId) ?? null;
 
-const isElectricFuel = (fuel: string) => {
-  const normalizedFuel = fuel.trim().toLowerCase();
 
-  return (
-    normalizedFuel.includes("electric") &&
-    !normalizedFuel.includes("hybrid") &&
-    !normalizedFuel.includes("petrol") &&
-    !normalizedFuel.includes("diesel")
-  );
-};
 
 function CarSelectionPage() {
   usePageMetadata({
@@ -177,26 +175,116 @@ function CarSelectionPage() {
   const [activeTab, setActiveTab] = useState("details");
   const [formPlateData, setFormPlateData] = useState(initialPlateData);
   const [formDetailsData, setFormDetailsData] = useState(initialDetailsData);
+  const [plateLookupVehicle, setPlateLookupVehicle] = useState<DvsaVehicle | null>(null);
   const [currentStep, setCurrentStep] = useState(1);
   const [furthestVisitedStep, setFurthestVisitedStep] = useState(1);
   const [hasHydrated, setHasHydrated] = useState(false);
   const [prefillNotice, setPrefillNotice] = useState<string | null>(null);
   const [hasAppliedSearchPrefill, setHasAppliedSearchPrefill] = useState(false);
+  const [autoLookupRequestId, setAutoLookupRequestId] = useState<string | null>(null);
+  const [preferredServiceCategoryId, setPreferredServiceCategoryId] = useState<string | null>(null);
   const [confirmedVehicleSelectionKey, setConfirmedVehicleSelectionKey] =
     useState<string | null>(null);
+  const [postcodeCoverage, setPostcodeCoverage] = useState<PostcodeCoverageResult | { status: "idle" | "checking"; postcode: string }>({ status: "idle", postcode: "" });
+  const [postcodeRetry, setPostcodeRetry] = useState(0);
+  const postcodeRequestKeyRef = useRef("");
+  const postcodeRequestIdRef = useRef(0);
   const bookingShellRef = useRef<HTMLDivElement | null>(null);
   const shouldScrollToBookingTopRef = useRef(false);
+  const lookedUpVehicleRef = useRef<DvsaVehicle | null>(null);
+  const manualPrefilledRegistrationRef = useRef<string | null>(null);
+
+  const handleVehicleFound = useCallback((vehicle: DvsaVehicle) => {
+    if (lookedUpVehicleRef.current?.registration !== vehicle.registration) {
+      manualPrefilledRegistrationRef.current = null;
+    }
+    lookedUpVehicleRef.current = vehicle;
+    setPlateLookupVehicle(vehicle);
+  }, []);
+
+  const handleVehicleLookupCleared = useCallback(() => {
+    const previousVehicle = lookedUpVehicleRef.current;
+    manualPrefilledRegistrationRef.current = null;
+    lookedUpVehicleRef.current = null;
+    if (previousVehicle) setPlateLookupVehicle(null);
+  }, []);
+
+  const handleCompleteVehicleManually = () => {
+    if (plateLookupVehicle && manualPrefilledRegistrationRef.current !== plateLookupVehicle.registration) {
+      manualPrefilledRegistrationRef.current = plateLookupVehicle.registration;
+      setFormDetailsData((previous) => {
+        const normalized = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-GB");
+        const sameVehicle = Boolean(
+          previous.make && previous.model && plateLookupVehicle.make && plateLookupVehicle.model &&
+          normalized(previous.make) === normalized(plateLookupVehicle.make) &&
+          normalized(previous.model) === normalized(plateLookupVehicle.model),
+        );
+        return {
+          ...initialDetailsData,
+          ...previous,
+          vehicleModelId: sameVehicle ? previous.vehicleModelId : null,
+          make: plateLookupVehicle.make ?? (sameVehicle ? previous.make : ""),
+          model: plateLookupVehicle.model ?? (sameVehicle ? previous.model : ""),
+          fuel: plateLookupVehicle.fuelType ?? (sameVehicle ? previous.fuel : ""),
+          engine: plateLookupVehicle.fuelType && isPureElectricFuel(plateLookupVehicle.fuelType)
+            ? ""
+            : plateLookupVehicle.engineSizeCc
+              ? `${plateLookupVehicle.engineSizeCc} cc`
+              : sameVehicle ? previous.engine : "",
+          // MOT history does not reliably supply model year. Preserve a
+          // customer's prior choice only when it belongs to this same model.
+          year: sameVehicle ? previous.year : "",
+          postcode: formPlateData.postcode || previous.postcode,
+        };
+      });
+    }
+    setActiveTab("details");
+  };
+
+  const handleEntryMethodChange: React.Dispatch<React.SetStateAction<string>> = (nextTabOrUpdate) => {
+    const nextTab = typeof nextTabOrUpdate === "function" ? nextTabOrUpdate(activeTab) : nextTabOrUpdate;
+    if (nextTab === "details" && plateLookupVehicle) {
+      handleCompleteVehicleManually();
+      return;
+    }
+    if (nextTab === "details") {
+      setFormDetailsData((previous) => ({
+        ...previous,
+        postcode: formPlateData.postcode || previous.postcode,
+      }));
+    } else if (nextTab === "plate") {
+      setFormPlateData((previous) => ({
+        ...previous,
+        postcode: formDetailsData.postcode || previous.postcode,
+      }));
+    }
+    setActiveTab(nextTab);
+  };
+
+  const quoteVehicleDetails =
+    activeTab === "plate" && plateLookupVehicle
+      ? manualPrefilledRegistrationRef.current === plateLookupVehicle.registration
+        ? { ...formDetailsData, postcode: formPlateData.postcode }
+        : {
+            ...initialDetailsData,
+            make: plateLookupVehicle.make ?? "",
+            model: plateLookupVehicle.model ?? "",
+            fuel: plateLookupVehicle.fuelType ?? "",
+            engine: plateLookupVehicle.fuelType && isPureElectricFuel(plateLookupVehicle.fuelType)
+              ? ""
+              : plateLookupVehicle.engineSizeCc ? `${plateLookupVehicle.engineSizeCc} cc` : "",
+            postcode: formPlateData.postcode,
+          }
+      : formDetailsData;
 
   const getDisabledStatesFromDetails = (
     details: DetailsFormData,
   ): DisabledStates => {
-    const electricFuelSelected = isElectricFuel(details.fuel);
-
     return {
       model: !details.make,
       fuel: !details.model,
-      engine: !details.fuel || electricFuelSelected,
-      year: electricFuelSelected ? !details.fuel : !details.engine,
+      engine: !details.fuel || isPureElectricFuel(details.fuel),
+      year: !details.fuel,
     };
   };
 
@@ -223,15 +311,43 @@ function CarSelectionPage() {
 
   const isPlateStepComplete =
     formPlateData.registration.trim() !== "" &&
+    plateLookupVehicle?.registration === normalizeRegistration(formPlateData.registration) &&
     validatePostcode(formPlateData.postcode);
   const isBookingLocked = currentStep === 5 && createdBooking !== null;
+  const currentQuotePostcode = normalizePostcode(
+    activeTab === "plate" ? formPlateData.postcode : formDetailsData.postcode,
+  );
+
+  useEffect(() => {
+    if (!hasHydrated || currentStep !== 1) return;
+    if (!validatePostcode(currentQuotePostcode)) {
+      postcodeRequestIdRef.current += 1;
+      postcodeRequestKeyRef.current = "";
+      setPostcodeCoverage({ status: "idle", postcode: currentQuotePostcode });
+      return;
+    }
+
+    const requestKey = `${currentQuotePostcode}|${postcodeRetry}`;
+    if (postcodeRequestKeyRef.current === requestKey) return;
+    postcodeRequestKeyRef.current = requestKey;
+    const requestId = ++postcodeRequestIdRef.current;
+    setPostcodeCoverage({ status: "checking", postcode: currentQuotePostcode });
+    const timer = window.setTimeout(() => {
+      void checkPostcodeCoverage(currentQuotePostcode).then((result) => {
+        if (requestId === postcodeRequestIdRef.current) setPostcodeCoverage(result);
+      });
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      if (requestId === postcodeRequestIdRef.current) postcodeRequestIdRef.current += 1;
+    };
+  }, [currentQuotePostcode, currentStep, hasHydrated, postcodeRetry]);
 
   const isDetailsStepComplete =
     formDetailsData.make.trim() !== "" &&
     formDetailsData.model.trim() !== "" &&
     formDetailsData.fuel.trim() !== "" &&
-    (isElectricFuel(formDetailsData.fuel) ||
-      formDetailsData.engine.trim() !== "") &&
     formDetailsData.year.trim() !== "" &&
     validatePostcode(formDetailsData.postcode);
 
@@ -247,11 +363,11 @@ function CarSelectionPage() {
       currentStep >= 2 &&
       isStep1Complete &&
       !hasVehicleContextChanged,
-    make: formDetailsData.make,
-    model: formDetailsData.model,
+    make: quoteVehicleDetails.make,
+    model: quoteVehicleDetails.model,
     serviceIds: activeBookingServiceIds,
-    vehicleModelId: formDetailsData.vehicleModelId,
-    year: formDetailsData.year,
+    vehicleModelId: quoteVehicleDetails.vehicleModelId,
+    year: quoteVehicleDetails.year,
   });
 
   const isStep3Complete =
@@ -268,7 +384,8 @@ function CarSelectionPage() {
     userDetails.street1.trim() !== "" &&
     userDetails.city.trim() !== "" &&
     userDetails.postcode.trim() !== "" &&
-    userDetails.carRegistration.trim() !== "";
+    userDetails.carRegistration.trim() !== "" &&
+    userDetails.referralSource !== "";
 
   const canNavigateToStep = (targetStep: number) => {
     if (isBookingLocked) {
@@ -276,7 +393,7 @@ function CarSelectionPage() {
     }
 
     if (targetStep === 1) return true;
-    if (targetStep === 2) return isStep1Complete;
+    if (targetStep === 2) return isStep1Complete && postcodeCoverage.status === "covered" && postcodeCoverage.postcode === currentQuotePostcode;
     if (targetStep === 3) return isStep1Complete && isStep2Complete;
     if (targetStep === 4)
       return isStep1Complete && isStep2Complete && isStep3Complete;
@@ -311,13 +428,15 @@ function CarSelectionPage() {
     if (currentVehicleSelectionKey !== confirmedVehicleSelectionKey) {
       setSelectedWorks([]);
       setBookingAvailability(INITIAL_BOOKING_AVAILABILITY);
-      setUserDetails(
-        buildSeededUserDetails({
-          activeTab,
-          formPlateData,
-          formDetailsData,
-        }),
-      );
+      const seededUserDetails = buildSeededUserDetails({
+        activeTab,
+        formPlateData,
+        formDetailsData,
+      });
+      if (plateLookupVehicle?.registration === normalizeRegistration(formPlateData.registration)) {
+        seededUserDetails.carRegistration = normalizeRegistration(formPlateData.registration);
+      }
+      setUserDetails(seededUserDetails);
       setCreatedBooking(null);
       setConfirmedVehicleSelectionKey(currentVehicleSelectionKey);
       setFurthestVisitedStep(1);
@@ -358,6 +477,7 @@ function CarSelectionPage() {
 
   const goToNextStep = () => {
     if (isBookingLocked) return;
+    if (currentStep === 1 && (postcodeCoverage.status !== "covered" || postcodeCoverage.postcode !== currentQuotePostcode)) return;
     const nextStep = currentStep + 1;
 
     if (canNavigateToStep(nextStep)) {
@@ -395,6 +515,20 @@ function CarSelectionPage() {
             ...initialPlateData,
             ...parsedData.formPlateData,
           });
+        }
+
+        if (parsedData.plateLookupVehicle && parsedData.formPlateData?.registration) {
+          const restoredVehicle = mapDvsaVehicleResponse(
+            [parsedData.plateLookupVehicle],
+            parsedData.formPlateData.registration,
+          );
+          if (restoredVehicle) {
+            setPlateLookupVehicle(restoredVehicle);
+            lookedUpVehicleRef.current = restoredVehicle;
+            if (parsedData.manualPrefilledRegistration === restoredVehicle.registration) {
+              manualPrefilledRegistrationRef.current = restoredVehicle.registration;
+            }
+          }
         }
 
         if (parsedData.formDetailsData) {
@@ -477,12 +611,60 @@ function CarSelectionPage() {
   }, []);
 
   useEffect(() => {
-    if (!hasHydrated || createdBooking || hasAppliedSearchPrefill) {
+    if (!hasHydrated || hasAppliedSearchPrefill) {
+      return;
+    }
+
+    const homepageHandoff = consumeHomepageQuoteHandoff();
+    if (homepageHandoff) {
+      const registration = normalizeRegistration(homepageHandoff.registration);
+      const postcode = normalizePostcode(homepageHandoff.postcode);
+      const nextPlateData = { registration, postcode };
+      const preferredCategory = bookingServiceSections.some(
+        (section) => section.id === homepageHandoff.serviceCategory,
+      )
+        ? homepageHandoff.serviceCategory
+        : null;
+
+      setActiveTab("plate");
+      setCurrentStep(1);
+      setFurthestVisitedStep(1);
+      setFormPlateData(nextPlateData);
+      setPlateLookupVehicle(null);
+      lookedUpVehicleRef.current = null;
+      manualPrefilledRegistrationRef.current = null;
+      setFormDetailsData({ ...initialDetailsData, postcode });
+      setSelectedWorks([]);
+      setBookingAvailability(INITIAL_BOOKING_AVAILABILITY);
+      setUserDetails(
+        buildSeededUserDetails({
+          activeTab: "plate",
+          formPlateData: nextPlateData,
+          formDetailsData: { ...initialDetailsData, postcode },
+        }),
+      );
+      setCreatedBooking(null);
+      setConfirmedVehicleSelectionKey(
+        buildVehicleSelectionKey({
+          activeTab: "plate",
+          formPlateData: nextPlateData,
+          formDetailsData: { ...initialDetailsData, postcode },
+        }),
+      );
+      setPreferredServiceCategoryId(preferredCategory);
+      setAutoLookupRequestId(homepageHandoff.requestId);
+      setPrefillNotice(null);
+      setHasAppliedSearchPrefill(true);
+      return;
+    }
+
+    if (createdBooking) {
+      setHasAppliedSearchPrefill(true);
       return;
     }
 
     const registration = searchParams.get("registration")?.trim().toUpperCase() || "";
-    const postcode = searchParams.get("postcode")?.trim().toUpperCase() || "";
+    const postcode = normalizePostcode(searchParams.get("postcode") || "");
     const service = searchParams.get("service")?.trim() || "";
     const serviceCategory =
       searchParams.get("serviceCategory")?.trim() ||
@@ -502,9 +684,13 @@ function CarSelectionPage() {
       postcode: postcode || "",
     };
 
-    if (canUseNumberPlateFlow && (registration || postcode)) {
+    if (canUseNumberPlateFlow && registration) {
       setActiveTab("plate");
       setFormPlateData(nextPlateData);
+      setPlateLookupVehicle(null);
+      lookedUpVehicleRef.current = null;
+      setCurrentStep(1);
+      setFurthestVisitedStep(1);
       setFormDetailsData((prev) => ({
         ...prev,
         postcode: postcode || "",
@@ -561,16 +747,12 @@ function CarSelectionPage() {
     }
 
     if (canUseNumberPlateFlow && registration && postcode && hasValidService) {
-      setCurrentStep((prev) => Math.max(prev, 3));
-      setFurthestVisitedStep((prev) => Math.max(prev, 3));
       setPrefillNotice(
-        "We pre-filled your registration, postcode, and service from the homepage so you can continue with your booking.",
+        "We pre-filled your registration, postcode, and service. Look up the vehicle to continue.",
       );
     } else if (canUseNumberPlateFlow && registration && postcode) {
-      setCurrentStep((prev) => Math.max(prev, 2));
-      setFurthestVisitedStep((prev) => Math.max(prev, 2));
       setPrefillNotice(
-        "Your vehicle and postcode have been pre-filled. Add a service to continue.",
+        "Your registration and postcode have been pre-filled. Look up the vehicle to continue.",
       );
     } else if (!canUseNumberPlateFlow && postcode && hasValidService) {
       setCurrentStep((prev) => Math.max(prev, 2));
@@ -604,6 +786,8 @@ function CarSelectionPage() {
       furthestVisitedStep,
       confirmedVehicleSelectionKey,
       formPlateData,
+      plateLookupVehicle,
+      manualPrefilledRegistration: manualPrefilledRegistrationRef.current,
       formDetailsData,
       selectedWorks,
       bookingAvailability,
@@ -625,6 +809,7 @@ function CarSelectionPage() {
     furthestVisitedStep,
     confirmedVehicleSelectionKey,
     formPlateData,
+    plateLookupVehicle,
     formDetailsData,
     selectedWorks,
     bookingAvailability,
@@ -691,7 +876,7 @@ function CarSelectionPage() {
     if (currentStep === 1) {
       return (
         <div className="space-y-6">
-          <CarTabs activeTab={activeTab} setActiveTab={setActiveTab} />
+          <CarTabs activeTab={activeTab} setActiveTab={handleEntryMethodChange} />
           <div id="vehicle-tab-panel" role="tabpanel" aria-labelledby={`vehicle-tab-${activeTab}`}>
             {activeTab === "plate" ? (
               <NumberPlateForm
@@ -699,6 +884,11 @@ function CarSelectionPage() {
                 setFormData={setFormPlateData}
                 goToNextStep={goToNextStep}
                 goToPreviousStep={goToPreviousStep}
+                verifiedVehicle={plateLookupVehicle}
+                onVehicleFound={handleVehicleFound}
+                onVehicleLookupCleared={handleVehicleLookupCleared}
+                onCompleteManually={handleCompleteVehicleManually}
+                autoLookupRequestId={autoLookupRequestId}
               />
             ) : (
               <CarDetailsForm
@@ -708,6 +898,8 @@ function CarSelectionPage() {
                 setDisabled={setDisabled}
                 goToNextStep={goToNextStep}
                 goToPreviousStep={goToPreviousStep}
+                yearSuggestion={plateLookupVehicle ? getDvsaYearSuggestion(plateLookupVehicle) : null}
+                hasDvsaVehicle={Boolean(plateLookupVehicle)}
               />
             )}
           </div>
@@ -718,11 +910,12 @@ function CarSelectionPage() {
     if (currentStep === 2) {
       return (
         <WorkSelection
-          formPlateData={formPlateData}
-          formDetailsData={formDetailsData}
+          formPlateData={{ ...formPlateData, registration: activeTab === "plate" || plateLookupVehicle?.registration === normalizeRegistration(formPlateData.registration) ? formPlateData.registration : "" }}
+          formDetailsData={quoteVehicleDetails}
           vehiclePricingState={vehiclePricingState}
           selectedWorks={selectedWorks}
           setSelectedWorks={setSelectedWorks}
+          preferredServiceCategoryId={preferredServiceCategoryId}
           goToNextStep={goToNextStep}
           goToPreviousStep={goToPreviousStep}
           goToVehicleStep={() => {
@@ -749,7 +942,7 @@ function CarSelectionPage() {
         <UserDetails
           selectedWorks={selectedWorks}
           formPlateData={formPlateData}
-          formDetailsData={formDetailsData}
+          formDetailsData={quoteVehicleDetails}
           vehiclePricingState={vehiclePricingState}
           bookingAvailability={bookingAvailability}
           userDetails={userDetails}
@@ -757,11 +950,24 @@ function CarSelectionPage() {
           setCreatedBooking={setCreatedBooking}
           goToNextStep={goToNextStep}
           goToPreviousStep={goToPreviousStep}
+          checkPostcodeCoverage={async (postcode) => {
+            if (postcodeCoverage.status === "covered" && postcodeCoverage.postcode === normalizePostcode(postcode)) return postcodeCoverage;
+            return checkPostcodeCoverage(postcode);
+          }}
         />
       );
     }
 
     return <BookingConfirmation createdBooking={createdBooking} />;
+  })();
+
+  const postcodeCoverageMessage = (() => {
+    if (postcodeCoverage.postcode !== currentQuotePostcode) return "";
+    if (postcodeCoverage.status === "checking") return "Checking postcode availability…";
+    if (postcodeCoverage.status === "not-found") return "We couldn’t find that postcode. Check it and try again.";
+    if (postcodeCoverage.status === "outside-coverage") return "We don’t currently cover this postcode.";
+    if (postcodeCoverage.status === "error") return "We couldn’t check your postcode right now. Please try again.";
+    return "";
   })();
 
   const bookingContentWidthClass =
@@ -803,6 +1009,13 @@ function CarSelectionPage() {
                 </h1>
 
                 {currentStepContent}
+                {currentStep === 1 && postcodeCoverageMessage ? (
+                  <div className={`rounded-xl border px-4 py-3 text-sm ${postcodeCoverage.status === "checking" ? "border-blue-200 bg-blue-50 text-blue-900" : "border-amber-200 bg-amber-50 text-amber-900"}`} role={postcodeCoverage.status === "checking" ? "status" : "alert"}>
+                    <p>{postcodeCoverageMessage}</p>
+                    {(postcodeCoverage.status === "not-found" || postcodeCoverage.status === "outside-coverage") ? <a className="mt-2 inline-block font-semibold underline" href="/contact">Contact STM Motors</a> : null}
+                    {postcodeCoverage.status === "error" ? <button type="button" className="mt-2 font-semibold underline" onClick={() => { postcodeRequestKeyRef.current = ""; setPostcodeRetry((value) => value + 1); }}>Try postcode check again</button> : null}
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>
@@ -813,3 +1026,4 @@ function CarSelectionPage() {
 }
 
 export default CarSelectionPage;
+

@@ -9,6 +9,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    // Staff is served from the root of its own subdomain, even though the
+    // combined build stores its files in dist/staff for deployment.
+    base: mode === "staff" ? "/" : undefined,
+    build: mode === "staff" ? { outDir: "dist/staff" } : undefined,
     define: {
       __STM_SUPABASE_URL__: JSON.stringify(env.VITE_SUPABASE_URL ?? ""),
       __STM_SUPABASE_ANON_KEY__: JSON.stringify(env.VITE_SUPABASE_ANON_KEY ?? ""),
@@ -24,7 +28,7 @@ export default defineConfig(({ mode }) => {
       __STM_GOOGLE_ADS_VEHICLE_SALE_LABEL__: JSON.stringify(env.VITE_GOOGLE_ADS_VEHICLE_SALE_LABEL ?? ""),
       __STM_SITE_MODE__: JSON.stringify(
         env.VITE_SITE_MODE ??
-          (mode === "marketplace" || mode === "staff" ? mode : "auto"),
+          (mode === "marketplace" || mode === "staff" || mode === "staff-root" ? "staff" : "auto"),
       ),
     },
   };

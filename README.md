@@ -19,6 +19,8 @@ See:
 
 ## Frontend Commands
 
+Run `npm run build` for the combined Hostinger production package. It builds the main website into `dist/` and the existing Staff portal into `dist/staff/`, including `/staff/` asset paths and SPA routing. Upload the complete `dist` contents to `/public_html`. `npm run build:staff` remains available for the separate `staff.stmmotors.com` document root.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from "react";
+import { Car, CheckCircle2, Wrench } from "lucide-react";
 import PricingDisclaimer from "../PricingDisclaimer";
 import { getServicePricingSummary, services } from "../../data/services";
 import { createBooking, type CreatedBooking } from "../../lib/bookings";
+import type { PostcodeCoverageResult } from "../../lib/postcodeLookup";
 import type { VehiclePricingLoadState } from "../../lib/useVehicleServicePricing";
 import { getSelectedVehiclePricingSummary } from "../../lib/vehiclePricing";
 import {
@@ -10,6 +12,11 @@ import {
 } from "../../lib/availability";
 import validatePostcode, { formatPostcode } from "../../utils/postcode";
 import { trackAnalyticsEvent, trackGoogleAdsConversion } from "../../lib/googleTracking";
+import {
+  marketingReferralSourceOptions,
+  needsMarketingReferralDetails,
+  type MarketingReferralSource,
+} from "../../lib/referralSources";
 
 interface BookingUserDetails {
   fullName: string;
@@ -21,7 +28,8 @@ interface BookingUserDetails {
   postcode: string;
   carRegistration: string;
   workNotes: string;
-  vehicleDriveable: "" | "yes" | "no";
+  referralSource: MarketingReferralSource | "";
+  referralDetails: string;
 }
 
 interface UserDetailsProps {
@@ -46,6 +54,7 @@ interface UserDetailsProps {
   setCreatedBooking: React.Dispatch<React.SetStateAction<CreatedBooking | null>>;
   goToNextStep: () => void;
   goToPreviousStep: () => void;
+  checkPostcodeCoverage: (postcode: string) => Promise<PostcodeCoverageResult>;
 }
 
 const todayDateKey = () => {
@@ -72,6 +81,7 @@ function UserDetails({
   setCreatedBooking,
   goToNextStep,
   goToPreviousStep,
+  checkPostcodeCoverage,
 }: UserDetailsProps) {
   const [errors, setErrors] = useState({
     fullName: "",
@@ -81,11 +91,14 @@ function UserDetails({
     city: "",
     postcode: "",
     carRegistration: "",
+    referralSource: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const submissionIdempotencyKeyRef = useRef<string | null>(null);
   const submissionFingerprintRef = useRef<string | null>(null);
+  const latestPostcodeRef = useRef(userDetails.postcode);
+  latestPostcodeRef.current = userDetails.postcode;
 
   const selectedServiceObjects = useMemo(
     () => services.filter((service) => selectedWorks.includes(service.id)),
@@ -199,8 +212,8 @@ function UserDetails({
   const validatePostcodeField = (value: string) => {
     const cleaned = value.trim().toUpperCase();
 
-    if (!cleaned) return "Postcode is required.";
-    if (!validatePostcode(cleaned)) return "Enter a valid postcode.";
+    if (!cleaned) return "Enter a full UK postcode, for example EH12 5EY.";
+    if (!validatePostcode(cleaned)) return "Enter a full UK postcode, for example EH12 5EY.";
 
     return "";
   };
@@ -235,6 +248,8 @@ function UserDetails({
         return validatePostcodeField(value);
       case "carRegistration":
         return validateCarRegistration(value);
+      case "referralSource":
+        return value ? "" : "Tell us how you heard about STM Motors.";
       default:
         return "";
     }
@@ -248,6 +263,9 @@ function UserDetails({
     city: validateCity(userDetails.city),
     postcode: validatePostcodeField(userDetails.postcode),
     carRegistration: validateCarRegistration(userDetails.carRegistration),
+    referralSource: userDetails.referralSource
+      ? ""
+      : "Tell us how you heard about STM Motors.",
   });
 
   const updateField = (name: keyof BookingUserDetails, value: string) => {
@@ -269,7 +287,9 @@ function UserDetails({
   };
 
   const handleChange = (
-    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    event: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) => {
     const { name, value } = event.target;
     updateField(name as keyof BookingUserDetails, value);
@@ -326,7 +346,10 @@ function UserDetails({
       work_notes: userDetails.workNotes
         ? normalizeSpaces(userDetails.workNotes)
         : null,
-      vehicle_driveable: userDetails.vehicleDriveable || null,
+      referral_source: userDetails.referralSource as MarketingReferralSource,
+      referral_details: userDetails.referralDetails
+        ? normalizeSpaces(userDetails.referralDetails)
+        : null,
     };
   };
 
@@ -367,6 +390,18 @@ function UserDetails({
 
     try {
       setIsSubmitting(true);
+      const postcodeAtCheck = formatPostcode(userDetails.postcode);
+      const postcodeResult = await checkPostcodeCoverage(postcodeAtCheck);
+      if (formatPostcode(latestPostcodeRef.current) !== postcodeAtCheck) return;
+      if (postcodeResult.status !== "covered") {
+        const message = postcodeResult.status === "not-found"
+          ? "We couldn’t find that postcode. Check it and try again."
+          : postcodeResult.status === "outside-coverage"
+            ? "We don’t currently cover this postcode."
+            : "We couldn’t check your postcode right now. Please try again.";
+        setSubmitError(message);
+        return;
+      }
       const bookingPayload = buildBookingPayload();
       const submissionFingerprint = JSON.stringify(bookingPayload);
 
@@ -464,73 +499,106 @@ function UserDetails({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-      <section className="overflow-hidden rounded-[1.5rem] border border-[#0f4ea8] bg-[#165ab9] text-white shadow-[0_28px_80px_-55px_rgba(16,64,138,0.42)]">
-        <div className="grid gap-4 p-4 sm:p-5 lg:p-6">
-          <div className="grid gap-4 lg:grid-cols-[0.72fr_1.28fr] lg:items-start">
-            <div>
-              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-blue-100/85">
-                Pricing
+      <section className="overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-[0_24px_70px_-42px_rgba(15,23,42,0.35)]">
+        <div className="flex flex-col gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1c69d4]">
+              Booking summary
+            </p>
+            <p className="mt-1 text-sm text-slate-600">
+              Your vehicle, selected work and estimated price at a glance.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700">
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+            Details ready to review
+          </div>
+        </div>
+
+        <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-12 lg:p-6">
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0d3978] via-[#1456ad] to-[#1c69d4] p-5 text-white lg:col-span-4 lg:p-6">
+            <div className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/10" />
+            <p className="relative text-[0.7rem] font-bold uppercase tracking-[0.2em] text-blue-100">
+              Estimated price
+            </p>
+            <h2 className="relative mt-3 text-4xl font-bold tracking-tight">
+              {vehiclePricingState.status === "loading"
+                ? "Calculating..."
+                : pricingDisplayLabel}
+            </h2>
+            {estimatedPricingSummary ? (
+              <PricingDisclaimer
+                hasFromPricing={estimatedPricingSummary.hasFromPrices}
+                className="relative mt-3 text-xs leading-5 text-blue-100"
+              />
+            ) : (
+              <p className="relative mt-3 text-xs leading-5 text-blue-100">
+                {pricingHelperText}
               </p>
-              <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-[2rem]">
-                {vehiclePricingState.status === "loading"
-                  ? "Calculating..."
-                  : pricingDisplayLabel}
-              </h2>
-              {estimatedPricingSummary ? (
-                <PricingDisclaimer
-                  hasFromPricing={estimatedPricingSummary.hasFromPrices}
-                  className="mt-2 text-xs leading-5 text-blue-100/82"
-                />
-              ) : (
-                <p className="mt-2 text-xs leading-5 text-blue-100/82">
-                  {pricingHelperText}
-                </p>
-              )}
+            )}
+            <div className="relative mt-5 border-t border-white/20 pt-4 text-xs leading-5 text-blue-100">
+              Parts, labour and the mobile mechanic visit are included where shown.
             </div>
+          </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-white/16 bg-[#1450a1] px-4 py-3">
-                <p className="text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-blue-100/85">
-                  Vehicle information
-                </p>
-                <p className="mt-2 text-sm font-semibold text-white">
-                  {vehicleTitle}
-                </p>
-                {vehicleMeta ? (
-                  <p className="mt-1 text-xs leading-5 text-blue-100/82">
-                    {vehicleMeta}
-                  </p>
-                ) : null}
-                <p className="mt-2 text-xs leading-5 text-blue-100/82">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-4">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#1c69d4]">
+                <Car aria-hidden="true" className="h-5 w-5" />
+              </span>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
+                Vehicle information
+              </p>
+            </div>
+            <p className="mt-4 text-base font-bold leading-6 text-slate-950">
+              {vehicleTitle}
+            </p>
+            {vehicleMeta ? (
+              <p className="mt-1 text-sm leading-6 text-slate-600">{vehicleMeta}</p>
+            ) : null}
+            <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 text-sm">
+              <div>
+                <dt className="text-xs text-slate-500">Registration</dt>
+                <dd className="mt-1 font-semibold text-slate-900">
                   {displayedRegistration}
-                </p>
-                {displayedPostcode ? (
-                  <p className="mt-1 text-xs leading-5 text-blue-100/68">
-                    {displayedPostcode}
-                  </p>
-                ) : null}
+                </dd>
               </div>
+              {displayedPostcode ? (
+                <div>
+                  <dt className="text-xs text-slate-500">Postcode</dt>
+                  <dd className="mt-1 font-semibold text-slate-900">
+                    {displayedPostcode}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
 
-              <div className="rounded-xl border border-white/16 bg-[#1450a1] px-4 py-3">
-                <p className="text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-blue-100/85">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#1c69d4]">
+                  <Wrench aria-hidden="true" className="h-5 w-5" />
+                </span>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
                   Selected services
                 </p>
-                <div className="mt-2 space-y-2">
-                  {selectedServiceObjects.map((service) => (
-                    <div
-                      key={service.id}
-                      className="border-b border-white/14 pb-2 last:border-b-0 last:pb-0"
-                    >
-                      <p className="text-sm font-semibold text-white">
-                        {service.name}
-                      </p>
-                      <p className="mt-0.5 text-xs leading-5 text-blue-100/82">
-                        Labour time: {service.labourTime}
-                      </p>
-                    </div>
-                  ))}
-                </div>
               </div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
+                {selectedServiceObjects.length}
+              </span>
+            </div>
+            <div className="mt-4 divide-y divide-slate-100">
+              {selectedServiceObjects.map((service) => (
+                <div key={service.id} className="py-3 first:pt-0 last:pb-0">
+                  <p className="text-sm font-semibold leading-5 text-slate-950">
+                    {service.name}
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                    Estimated labour: {service.labourTime}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -683,53 +751,73 @@ function UserDetails({
       </section>
 
       <section className={sectionCardClassName}>
-        {renderSectionHeading(5, "Your vehicle")}
-        <div className="mt-6 space-y-5">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-sm font-semibold text-slate-950">{vehicleTitle}</p>
-            {vehicleMeta ? (
-              <p className="mt-1 text-sm text-[var(--public-muted)]">{vehicleMeta}</p>
-            ) : null}
-            <p className="mt-2 text-sm text-[var(--public-muted)]">
-              Registration: {displayedRegistration}
-            </p>
-            {displayedPostcode ? (
-              <p className="mt-1 text-sm text-[var(--public-muted)]">
-                Postcode: {displayedPostcode}
+        {renderSectionHeading(5, "How did you hear about us?")}
+        <div className="mt-6 space-y-4">
+          <div className="space-y-2">
+            <label className="public-label" htmlFor="referral-source">
+              How did you hear about STM Motors?
+            </label>
+            <select
+              id="referral-source"
+              name="referralSource"
+              className={inputClassName}
+              value={userDetails.referralSource}
+              onChange={(event) => {
+                const nextSource = event.target.value as MarketingReferralSource | "";
+                updateField("referralSource", nextSource);
+                if (!needsMarketingReferralDetails(nextSource)) {
+                  updateField("referralDetails", "");
+                }
+              }}
+              onBlur={(event) =>
+                setErrors((previous) => ({
+                  ...previous,
+                  referralSource: validateField("referralSource", event.target.value),
+                }))
+              }
+              aria-invalid={Boolean(errors.referralSource)}
+              aria-describedby={
+                errors.referralSource ? "referral-source-error" : undefined
+              }
+            >
+              <option value="">Select an option</option>
+              {marketingReferralSourceOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            {errors.referralSource ? (
+              <p id="referral-source-error" className="public-field-error">
+                {errors.referralSource}
               </p>
             ) : null}
           </div>
 
-          <div className="space-y-3">
-            <p className="text-sm font-medium text-slate-950">
-              Is your vehicle driveable if collection or transport is needed?
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                { value: "yes", label: "Yes" },
-                { value: "no", label: "No" },
-              ].map((option) => (
-                <label
-                  key={option.value}
-                  className={`flex cursor-pointer items-center justify-center rounded-xl border px-4 py-3 text-sm font-semibold transition-colors ${
-                    userDetails.vehicleDriveable === option.value
-                      ? "border-[#1c69d4] bg-blue-50 text-[#1c69d4]"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-[#1c69d4]"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="vehicleDriveable"
-                    value={option.value}
-                    checked={userDetails.vehicleDriveable === option.value}
-                    onChange={handleChange}
-                    className="sr-only"
-                  />
-                  {option.label}
-                </label>
-              ))}
+          {needsMarketingReferralDetails(userDetails.referralSource) ? (
+            <div className="space-y-2">
+              <label className="public-label" htmlFor="referral-details">
+                {userDetails.referralSource === "other"
+                  ? "Please tell us where you found us"
+                  : "Who can we thank for the referral?"}
+                <span className="ml-2 font-normal text-slate-500">Optional</span>
+              </label>
+              <input
+                id="referral-details"
+                name="referralDetails"
+                className={inputClassName}
+                type="text"
+                maxLength={200}
+                placeholder={
+                  userDetails.referralSource === "other"
+                    ? "Tell us a little more"
+                    : "Name or business (if you know it)"
+                }
+                value={userDetails.referralDetails}
+                onChange={handleChange}
+              />
             </div>
-          </div>
+          ) : null}
         </div>
       </section>
 
@@ -739,6 +827,9 @@ function UserDetails({
           role="alert"
         >
           {submitError}
+          {submitError === "We couldn’t find that postcode. Check it and try again." || submitError === "We don’t currently cover this postcode." ? (
+            <a className="ml-2 font-semibold underline" href="/contact">Contact STM Motors</a>
+          ) : null}
         </div>
       ) : null}
 
@@ -765,3 +856,4 @@ function UserDetails({
 }
 
 export default UserDetails;
+

@@ -81,6 +81,21 @@ const safeSources = new Set([
   "mechanic-dashboard",
 ]);
 
+export function getStaffBasePath(
+  pathname: string,
+  hostname = typeof window === "undefined" ? "" : window.location.hostname,
+) {
+  if (hostname.trim().toLowerCase() === "staff.stmmotors.com") return "";
+  return pathname === "/staff" || pathname.startsWith("/staff/") ? "/staff" : "";
+}
+
+export function stripStaffBasePath(pathname: string, basePath: string) {
+  if (!basePath || (pathname !== basePath && !pathname.startsWith(`${basePath}/`))) {
+    return pathname;
+  }
+  return pathname.slice(basePath.length) || "/";
+}
+
 export function sanitizeStaffWorkflowSearch(search: string) {
   const source = new URLSearchParams(search);
   const safe = new URLSearchParams();

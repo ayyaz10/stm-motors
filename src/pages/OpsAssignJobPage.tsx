@@ -45,6 +45,7 @@ import {
   fetchVehicleCheckInPhotoPathsForJob,
   removeVehicleCheckInPhotos,
 } from "../lib/vehicleCheckIns";
+import { formatMarketingReferralSource } from "../lib/referralSources";
 
 interface OpsAssignJobPageProps {
   onBackToDashboard?: () => void;
@@ -175,13 +176,6 @@ function getBlockTypeLabel(type: AvailabilityBlockType): string {
   if (type === "scheduled_job") return "Booked job";
 
   return "Closed";
-}
-
-function formatDriveable(value: "yes" | "no" | null): string {
-  if (value === "yes") return "Driveable";
-  if (value === "no") return "Not driveable";
-
-  return "Not specified";
 }
 
 function getAssignmentStatusMeta(booking: BookingAssignmentCandidate): {
@@ -1453,11 +1447,18 @@ function OpsAssignJobPage({
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div className="rounded-2xl border border-slate-200 bg-white p-3">
                       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
-                        Vehicle movement
+                        Marketing source
                       </p>
                       <p className="mt-2 text-sm font-semibold text-slate-900">
-                        {formatDriveable(selectedBooking.vehicle_driveable)}
+                        {formatMarketingReferralSource(
+                          selectedBooking.referral_source,
+                        )}
                       </p>
+                      {selectedBooking.referral_details?.trim() ? (
+                        <p className="mt-1 text-xs text-slate-500">
+                          {selectedBooking.referral_details}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="rounded-2xl border border-slate-200 bg-white p-3">
                       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">

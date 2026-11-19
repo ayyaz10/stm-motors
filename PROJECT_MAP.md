@@ -29,6 +29,11 @@ Main route/page map:
 - `src/pages/ContactPage.tsx`: public contact page with support, coverage, and contact detail blocks
 - `src/pages/CarSelectionPage.tsx`: customer booking journey
   - now lives on the public `/book` route with a premium multi-step booking layout and homepage-prefill support
+  - both vehicle entry paths use canonical UK postcode formatting and a shared postcode-directory check before service selection and booking; coverage follows the published UK-wide positioning (England, Scotland, Wales, Northern Ireland)
+  - plate entry calls the server-side DVSA MOT lookup and carries returned vehicle details into the existing booking payload; manual vehicle entry remains available
+  - manual entry matches DVSA make/model/fuel values to scoped catalogue records, keeps unmatched lookup values editable, preserves exact engine CC as the saved value while showing litre labels, and leaves engine selection optional
+  - DVSA manufacture, first-used and registration dates remain distinct; the manual form offers a labelled, catalogue-constrained year suggestion that only becomes model year after customer selection
+  - confirmed vehicle details use a compact, source-supported summary, and service selection offers a Change vehicle action that returns to the existing vehicle step
 - `src/pages/StaffLoginPage.tsx`: staff email/password login page
 - `src/pages/OpsAssignJobPage.tsx`: ops assigns mechanics and creates jobs
   - also handles active job edits for mechanic, schedule, and ops notes
@@ -137,7 +142,12 @@ Core modules:
   - stores the numeric odometer reading with the check-in
 - `src/lib/bookingLocation.ts`: booking location lookup, geocoding, and map URL building
   - saves coordinates through a secure RPC instead of direct booking table updates
+- `src/lib/ukPostcode.ts`: shared UK postcode syntax validation and canonical formatting for the homepage, booking forms, and booking edge function
+- `src/lib/postcodeLookup.ts`: postcodes.io/ONSPD existence lookup and UK-wide coverage outcome mapping
 - `src/lib/vehicles.ts`: vehicle catalog queries
+- `src/lib/vehicleNormalization.ts`: manufacturer-scoped catalogue matching, conservative fuel normalisation, and customer-facing CC-to-litre formatting
+- `src/lib/dvsaMot.ts`: UK registration validation and typed DVSA response mapping
+- `src/lib/dvsaLookup.ts`: invokes the `dvsa-vehicle-lookup` Supabase Edge Function and validates the client response
 - `src/lib/jobProgress.ts`: derived job status helpers
 
 Non-Supabase external API usage:
@@ -266,6 +276,8 @@ Booking and services:
 
 - Static service definitions live in `src/data/services.ts`
 - public website service content is intentionally narrowed to oil change and brake pad replacement for the current launch scope
+- Public service detail pages and category groupings live in `src/data/servicePages.ts`; the homepage service cards and Popular Services footer destinations derive from `serviceCategorySections` in that module
+- Homepage category cards default to a three service preview and use independent, accessible expanders for remaining catalogue entries; the homepage benefits section contains six appointment, pricing, recommendation, communication, care, and technician cards
 - Booking price and service selection are derived on the frontend before booking creation
 - Car input can be driven by number plate or manual vehicle details, controlled by `src/config/appSettings.ts`
 
@@ -369,3 +381,9 @@ service out of the world
 
 since 2005 \_ operating in us -
 service oriented
+
+## DVSA MOT Lookup
+
+- The booking plate tab uses `src/lib/dvsaMot.ts` for validation and `src/lib/dvsaLookup.ts` to call the `dvsa-vehicle-lookup` Supabase Edge Function.
+- DVSA credentials are configured as Supabase Edge Function secrets; they are not exposed to Vite or the browser.
+- `supabase/migrations/20261111010000_add_dvsa_lookup_rate_limit.sql` stores only hashed-IP throttle buckets.

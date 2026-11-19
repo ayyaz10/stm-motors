@@ -13,7 +13,6 @@ import {
   formatVehicleServicePrice,
   getSelectedVehiclePricingSummary,
 } from "../../lib/vehiclePricing";
-import { formatPostcode } from "../../utils/postcode";
 
 interface WorkSelectionProps {
   formPlateData: {
@@ -35,6 +34,7 @@ interface WorkSelectionProps {
   goToNextStep: () => void;
   goToPreviousStep: () => void;
   goToVehicleStep: () => void;
+  preferredServiceCategoryId?: string | null;
 }
 
 const activeServices = services.filter((service) => service.active);
@@ -80,6 +80,7 @@ function WorkSelection({
   goToNextStep,
   goToPreviousStep,
   goToVehicleStep,
+  preferredServiceCategoryId = null,
 }: WorkSelectionProps) {
   const [error, setError] = useState("");
   const [detailsService, setDetailsService] = useState<ServiceDefinition | null>(
@@ -101,16 +102,17 @@ function WorkSelection({
     vehiclePricingState.status === "loading"
       ? "Calculating the estimated price for your vehicle..."
       : pricingSummary.helperText;
-  const vehicleTitle =
-    [formDetailsData.make, formDetailsData.model, formDetailsData.year]
-      .filter(Boolean)
-      .join(" ") || "Vehicle details to be confirmed";
-  const displayedRegistration =
-    formPlateData.registration.trim().toUpperCase() ||
-    "Registration to be confirmed";
-  const displayedPostcode =
-    formatPostcode(formPlateData.postcode || formDetailsData.postcode || "") ||
-    "Postcode to be confirmed";
+  const vehicleTitle = [formDetailsData.make, formDetailsData.model]
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .join(" ");
+  const vehicleSummaryDetails = [
+    formPlateData.registration.trim()
+      ? `Registration ${formPlateData.registration.trim().toUpperCase()}`
+      : "",
+    formDetailsData.year.trim() ? `Year ${formDetailsData.year.trim()}` : "",
+    formDetailsData.fuel.trim() ? formDetailsData.fuel.trim() : "",
+  ].filter(Boolean);
   const includedServicesByParent = selectedWorks.reduce<Record<string, string>>(
     (includedByParent, serviceId) => {
       const inclusionRule =
@@ -161,12 +163,18 @@ function WorkSelection({
           {bookingServiceSections.map((section, sectionIndex) => (
             <div
               key={section.id}
+              id={`service-category-${section.id}`}
               className={sectionIndex > 0 ? "border-t border-slate-200" : ""}
             >
-              <div className="border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-5">
+              <div className={`border-b px-4 py-4 sm:px-5 ${preferredServiceCategoryId === section.id ? "border-blue-200 bg-blue-50" : "border-slate-100 bg-slate-50"}`}>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1c69d4]">
                   {section.title}
                 </p>
+                {preferredServiceCategoryId === section.id ? (
+                  <p className="mt-1 text-sm font-medium text-blue-800">
+                    Selected on the homepage. Choose the service you need from this category.
+                  </p>
+                ) : null}
               </div>
 
               {(() => {
@@ -327,18 +335,21 @@ function WorkSelection({
                 Vehicle
               </p>
               <div className="mt-3 space-y-1">
-                <p className="text-sm font-semibold text-white">
-                  {vehicleTitle}
+                <p className="break-words text-sm font-semibold text-white">
+                  {vehicleTitle || "Vehicle details"}
                 </p>
-                <p className="text-sm text-slate-300">{displayedRegistration}</p>
-                <p className="text-sm text-slate-300">{displayedPostcode}</p>
+                {vehicleSummaryDetails.length ? (
+                  <p className="text-sm text-slate-300">
+                    {vehicleSummaryDetails.join(" | ")}
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
                 onClick={goToVehicleStep}
                 className="mt-3 text-sm font-medium text-blue-200 underline-offset-4 hover:text-white hover:underline"
               >
-                Edit
+                Change vehicle
               </button>
             </div>
           </div>

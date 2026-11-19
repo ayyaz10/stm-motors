@@ -1,0 +1,148 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Dispatch, SetStateAction } from "react";
+import CarSelectionPage from "./CarSelectionPage";
+import { createHomepageQuoteHandoff } from "../lib/homepageQuoteHandoff";
+
+type MockPlateFormData = { registration: string; postcode: string };
+type MockPlateFormProps = {
+  formData: MockPlateFormData;
+  setFormData: Dispatch<SetStateAction<MockPlateFormData>>;
+  onVehicleFound: (vehicle: { registration: string; make: string; model: string; fuelType: string }) => void;
+  goToNextStep: () => void;
+  onCompleteManually: () => void;
+};
+
+jest.mock("../components/forms/NumberPlateForm", () => ({
+  __esModule: true,
+  default: (props: MockPlateFormProps) => (
+    <div>
+      <input aria-label="Mock postcode" value={props.formData.postcode} onChange={(event) => props.setFormData((current: { registration: string; postcode: string }) => ({ ...current, postcode: event.target.value }))} />
+      <button type="button" onClick={() => props.onVehicleFound({ registration: props.formData.registration.replace(/\s/g, "").toUpperCase(), make: "Ford", model: "Focus", fuelType: "Petrol" })}>Identify test vehicle</button>
+      <button type="button" onClick={props.goToNextStep}>Continue plate</button>
+      <button type="button" onClick={props.onCompleteManually}>Manual vehicle details</button>
+    </div>
+  ),
+}));
+
+jest.mock("../components/forms/CarDetailsForm", () => ({
+  __esModule: true,
+  default: (props: { goToNextStep: () => void }) => (
+    <div>
+      <button type="button" onClick={props.goToNextStep}>Continue manual</button>
+    </div>
+  ),
+}));
+
+jest.mock("../components/Steps/WorkSelection", () => ({
+  __esModule: true,
+  default: () => <div>Service selection step</div>,
+}));
+
+jest.mock("../lib/seo", () => ({ usePageMetadata: jest.fn() }));
+jest.mock("../lib/useVehicleServicePricing", () => ({
+  useVehicleServicePricing: () => ({ status: "idle", pricing: {}, error: null }),
+}));
+
+const directoryResponse = (postcode: string, country = "Scotland") => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ status: 200, result: { postcode, country } }),
+}) as Response;
+
+describe("booking postcode coverage gate", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    window.history.replaceState({}, "", "/book");
+    Object.defineProperty(window, "scrollTo", { configurable: true, value: jest.fn() });
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      writable: true,
+      value: jest.fn().mockResolvedValue(directoryResponse("EH12 5EY")),
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete (globalThis as { fetch?: typeof fetch }).fetch;
+  });
+
+  test("checks the homepage handoff postcode and permits plate confirmation when covered", async () => {
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "eh125ey" });
+    render(<CarSelectionPage />);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.postcodes.io/postcodes/EH12%205EY",
+      expect.any(Object),
+    );
+    await waitFor(() => expect(screen.queryByText("Checking postcode availability…")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Identify test vehicle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue plate" }));
+    expect(await screen.findByText("Service selection step")).toBeInTheDocument();
+  });
+
+  test("checks a direct manual vehicle postcode before service selection", async () => {
+    window.localStorage.setItem("carSelectionData", JSON.stringify({
+      activeTab: "details",
+      currentStep: 1,
+      furthestVisitedStep: 1,
+      formDetailsData: {
+        vehicleModelId: null,
+        make: "Ford",
+        model: "Focus",
+        fuel: "Petrol",
+        engine: "1.5L",
+        year: "2018",
+        postcode: "eh12  5ey",
+      },
+    }));
+    render(<CarSelectionPage />);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText("Checking postcode availability…")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Continue manual" }));
+    expect(await screen.findByText("Service selection step")).toBeInTheDocument();
+  });
+
+  test("does not let an older postcode response overwrite a corrected postcode", async () => {
+    let resolveFirst!: (response: Response) => void;
+    let resolveSecond!: (response: Response) => void;
+    (globalThis.fetch as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "EH12 5EY" });
+    render(<CarSelectionPage />);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText("Mock postcode"), { target: { value: "M1 1AE" } });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+    await act(async () => { resolveFirst(directoryResponse("EH12 5EY", "Channel Islands")); });
+    expect(screen.getByText("Checking postcode availability…")).toBeInTheDocument();
+    await act(async () => { resolveSecond(directoryResponse("M1 1AE", "England")); });
+    await waitFor(() => expect(screen.queryByText("Checking postcode availability…")).not.toBeInTheDocument());
+    expect(screen.queryByText("We don’t currently cover this postcode.")).not.toBeInTheDocument();
+  });
+
+  test("shows the coverage message for a valid postcode outside the UK-wide service area", async () => {
+    (globalThis.fetch as jest.Mock).mockResolvedValue(directoryResponse("JE2 3QA", "Channel Islands"));
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "JE2 3QA" });
+    render(<CarSelectionPage />);
+
+    expect(await screen.findByText("We don’t currently cover this postcode.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Contact STM Motors" })).toHaveAttribute("href", "/contact");
+  });
+
+  test("lets customers retry a postcode provider failure", async () => {
+    (globalThis.fetch as jest.Mock)
+      .mockResolvedValueOnce({ ok: false, status: 503 } as Response)
+      .mockResolvedValueOnce(directoryResponse("EH12 5EY", "Scotland"));
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "EH12 5EY" });
+    render(<CarSelectionPage />);
+
+    expect(await screen.findByText("We couldn’t check your postcode right now. Please try again.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try postcode check again" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("We couldn’t check your postcode right now. Please try again.")).not.toBeInTheDocument());
+  });
+});

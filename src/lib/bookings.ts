@@ -4,6 +4,7 @@ import {
   normalizeAvailabilityDays,
   type BookingAvailabilityDay,
 } from "./availability";
+import type { MarketingReferralSource } from "./referralSources";
 
 export interface BookingServicePricingSnapshot {
   labour_price?: number | null;
@@ -36,7 +37,8 @@ export interface BookingPayload {
   availability: BookingAvailabilityDay[];
   availability_note: string | null;
   work_notes: string | null;
-  vehicle_driveable: "yes" | "no" | null;
+  referral_source: MarketingReferralSource;
+  referral_details: string | null;
 }
 
 export interface CreatedBooking {
@@ -52,6 +54,8 @@ export interface CreatedBooking {
   availability_note: string | null;
   work_notes: string | null;
   vehicle_driveable: "yes" | "no" | null;
+  referral_source: MarketingReferralSource | null;
+  referral_details: string | null;
   vehicle_model_id: number | null;
   vehicle_pricing_category: "small" | "mid_size" | "suv_premium" | null;
   pricing_mapping_reason: string | null;
@@ -91,6 +95,8 @@ export function normalizeCreatedBooking(
     availability_note: booking.availability_note ?? null,
     work_notes: booking.work_notes ?? null,
     vehicle_driveable: booking.vehicle_driveable ?? null,
+    referral_source: booking.referral_source ?? null,
+    referral_details: booking.referral_details ?? null,
     vehicle_model_id: booking.vehicle_model_id ?? null,
     vehicle_pricing_category: booking.vehicle_pricing_category ?? null,
     pricing_mapping_reason: booking.pricing_mapping_reason ?? null,

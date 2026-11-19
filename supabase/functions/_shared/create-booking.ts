@@ -6,6 +6,7 @@ import {
   getTrustedBookingServices,
   getTrustedBookingTotal,
 } from "../../../src/lib/bookingServiceCatalog.ts";
+import { formatPostcode, validatePostcode } from "../../../src/lib/ukPostcode.ts";
 
 export type BookingEmailDeliveryStatus = "sent" | "failed";
 
@@ -35,6 +36,8 @@ export interface IncomingBookingPayload {
   availability_note?: unknown;
   work_notes?: unknown;
   vehicle_driveable?: unknown;
+  referral_source?: unknown;
+  referral_details?: unknown;
   latitude?: unknown;
   longitude?: unknown;
   geocoded_at?: unknown;
@@ -61,6 +64,8 @@ export interface SanitizedBookingPayload {
   availability_note: string | null;
   work_notes: string | null;
   vehicle_driveable: "yes" | "no" | null;
+  referral_source: BookingReferralSource;
+  referral_details: string | null;
   latitude: number | null;
   longitude: number | null;
   geocoded_at: string | null;
@@ -113,6 +118,8 @@ export interface BookingRecord {
   availability_note: string | null;
   work_notes: string | null;
   vehicle_driveable: "yes" | "no" | null;
+  referral_source: BookingReferralSource | null;
+  referral_details: string | null;
   total_price: number;
   created_at: string;
 }
@@ -161,6 +168,8 @@ export interface CreateBookingSuccessResponse {
     availability_note: string | null;
     work_notes: string | null;
     vehicle_driveable: "yes" | "no" | null;
+    referral_source: BookingReferralSource | null;
+    referral_details: string | null;
     vehicle_model_id: number | null;
     vehicle_pricing_category: "small" | "mid_size" | "suv_premium" | null;
     pricing_mapping_reason: string | null;
@@ -176,66 +185,48 @@ export interface CreateBookingSuccessResponse {
 }
 
 export const BOOKING_SELECT_COLUMNS =
-  "id, booking_number, full_name, phone, email, street_address_1, street_address_2, city, postcode, car_registration, make, model, fuel, engine, year, vehicle_model_id, vehicle_pricing_category, pricing_mapping_reason, pricing_source, quoted_price, pricing_type, service_pricing_snapshot, latitude, longitude, selected_services, availability, availability_note, work_notes, vehicle_driveable, total_price, created_at";
+  "id, booking_number, full_name, phone, email, street_address_1, street_address_2, city, postcode, car_registration, make, model, fuel, engine, year, vehicle_model_id, vehicle_pricing_category, pricing_mapping_reason, pricing_source, quoted_price, pricing_type, service_pricing_snapshot, latitude, longitude, selected_services, availability, availability_note, work_notes, vehicle_driveable, referral_source, referral_details, total_price, created_at";
 
 export const BOOKING_NOTIFICATION_STALE_MS = 2 * 60 * 1000;
 
-const INVALID_FIRST_POSTCODE_CHARS = ["Q", "V", "X"] as const;
-const INVALID_INWARD_POSTCODE_CHARS = /[CIJKMPQVXYZ]/;
-const POSTCODE_SPECIAL_CASE = "GIR0AA";
-const POSTCODE_PATTERNS = [
-  /^[A-Z][0-9][0-9]?[0-9]?[A-Z]{2}$/,
-  /^[A-Z]{2}[0-9][0-9]?[0-9]?[A-Z]{2}$/,
-  /^[A-Z][0-9][A-Z][0-9][A-Z]{2}$/,
-  /^[A-Z]{2}[0-9][A-Z][0-9][A-Z]{2}$/,
-] as const;
+
+
+export type BookingReferralSource =
+  | "google_search"
+  | "facebook"
+  | "instagram"
+  | "tiktok"
+  | "linkedin"
+  | "indeed_or_job_board"
+  | "friend_or_colleague"
+  | "existing_customer_or_partner"
+  | "leaflet_or_local_ad"
+  | "other";
+
+const BOOKING_REFERRAL_SOURCES = new Set<BookingReferralSource>([
+  "google_search",
+  "facebook",
+  "instagram",
+  "tiktok",
+  "linkedin",
+  "indeed_or_job_board",
+  "friend_or_colleague",
+  "existing_customer_or_partner",
+  "leaflet_or_local_ad",
+  "other",
+]);
 
 function normalizeSpaces(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
 export function normalizePostcode(value: string): string {
-  const normalized = value.replace(/\s+/g, "").toUpperCase();
-
-  if (normalized.length < 5) {
-    return normalized;
-  }
-
-  return `${normalized.slice(0, -3)} ${normalized.slice(-3)}`;
+  return formatPostcode(value);
 }
 
 export function validateUkPostcode(postcode: string): boolean {
-  const normalized = postcode.replace(/\s+/g, "").toUpperCase();
-
-  if (normalized.length < 5 || normalized.length > 7) {
-    return false;
-  }
-
-  if (normalized === POSTCODE_SPECIAL_CASE) {
-    return true;
-  }
-
-  const hasValidFormat = POSTCODE_PATTERNS.some((pattern) =>
-    pattern.test(normalized),
-  );
-
-  if (!hasValidFormat) {
-    return false;
-  }
-
-  const firstChar = normalized[0];
-
-  if (
-    INVALID_FIRST_POSTCODE_CHARS.includes(
-      firstChar as (typeof INVALID_FIRST_POSTCODE_CHARS)[number],
-    )
-  ) {
-    return false;
-  }
-
-  return !INVALID_INWARD_POSTCODE_CHARS.test(normalized.slice(-3));
+  return validatePostcode(postcode);
 }
-
 function expectString(value: unknown, fieldName: string): string {
   if (typeof value !== "string") {
     throw new Error(`${fieldName} is required.`);
@@ -407,6 +398,16 @@ function sanitizeVehicleDriveable(value: unknown): "yes" | "no" | null {
   return value;
 }
 
+function sanitizeReferralSource(value: unknown): BookingReferralSource {
+  const normalized = typeof value === "string" ? value.trim() : "";
+
+  if (!BOOKING_REFERRAL_SOURCES.has(normalized as BookingReferralSource)) {
+    throw new Error("Tell us how you heard about STM Motors.");
+  }
+
+  return normalized as BookingReferralSource;
+}
+
 function sanitizeVehicleModelId(value: unknown): number | null {
   if (value === null || value === undefined || value === "") {
     return null;
@@ -553,6 +554,12 @@ export function sanitizeCreateBookingPayload(
     ),
     work_notes: normalizeOptionalText(payload.work_notes, "Work notes", 2000),
     vehicle_driveable: sanitizeVehicleDriveable(payload.vehicle_driveable),
+    referral_source: sanitizeReferralSource(payload.referral_source),
+    referral_details: normalizeOptionalText(
+      payload.referral_details,
+      "Referral details",
+      200,
+    ),
     ...sanitizeCoordinates(
       payload.latitude,
       payload.longitude,
@@ -632,6 +639,8 @@ export function toCreatedBookingResponse(
       availability_note: booking.availability_note,
       work_notes: booking.work_notes,
       vehicle_driveable: booking.vehicle_driveable,
+      referral_source: booking.referral_source,
+      referral_details: booking.referral_details,
       vehicle_model_id: booking.vehicle_model_id,
       vehicle_pricing_category: booking.vehicle_pricing_category,
       pricing_mapping_reason: booking.pricing_mapping_reason,
@@ -644,3 +653,5 @@ export function toCreatedBookingResponse(
     emailStatus,
   };
 }
+
+

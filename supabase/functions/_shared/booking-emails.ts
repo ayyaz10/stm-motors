@@ -93,18 +93,23 @@ function buildAvailabilityLines(
   );
 }
 
-function formatDriveableValue(
-  value: BookingRecord["vehicle_driveable"],
-): string {
-  if (value === "yes") {
-    return "Yes";
-  }
+const referralSourceLabels: Record<string, string> = {
+  google_search: "Google search",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  linkedin: "LinkedIn",
+  indeed_or_job_board: "Indeed or another job board",
+  friend_or_colleague: "Friend or colleague referral",
+  existing_customer_or_partner: "Existing customer or business partner",
+  leaflet_or_local_ad: "Leaflet or local advert",
+  other: "Other",
+};
 
-  if (value === "no") {
-    return "No";
-  }
-
-  return "Not specified";
+function formatReferralSource(booking: BookingRecord): string {
+  return booking.referral_source
+    ? referralSourceLabels[booking.referral_source] ?? booking.referral_source
+    : "Not provided";
 }
 
 function formatSubmittedAt(value: string): string {
@@ -251,8 +256,14 @@ export function buildAdminBookingEmail(
                     ${sectionCard(
                       "Visit address",
                       `
-                        <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.8; color: #23324f;">${addressLines.map((line) => escapeHtml(line)).join("<br />")}</p>
-                        <p style="margin: 0; font-size: 15px; line-height: 1.7; color: #23324f;">Vehicle driveable: ${escapeHtml(formatDriveableValue(booking.vehicle_driveable))}</p>
+                        <p style="margin: 0; font-size: 15px; line-height: 1.8; color: #23324f;">${addressLines.map((line) => escapeHtml(line)).join("<br />")}</p>
+                      `,
+                    )}
+                    ${sectionCard(
+                      "Marketing source",
+                      `
+                        <p style="margin: 0 0 6px; font-size: 15px; line-height: 1.7; color: #23324f;">How they heard about us: ${escapeHtml(formatReferralSource(booking))}</p>
+                        <p style="margin: 0; font-size: 15px; line-height: 1.7; color: #50627e;">Source details: ${escapeHtml(displayValue(booking.referral_details))}</p>
                       `,
                     )}
                     ${sectionCard(
@@ -303,7 +314,10 @@ export function buildAdminBookingEmail(
     "",
     "Visit address",
     ...addressLines,
-    `Vehicle driveable: ${formatDriveableValue(booking.vehicle_driveable)}`,
+    "",
+    "Marketing source",
+    `How they heard about us: ${formatReferralSource(booking)}`,
+    `Source details: ${displayValue(booking.referral_details)}`,
     "",
     `Additional notes: ${displayValue(booking.work_notes)}`,
   ].join("\n");

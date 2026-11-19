@@ -61,7 +61,8 @@ describe("server-side booking sanitization", () => {
         ],
         availability_note: "",
         work_notes: "Please ring on arrival.",
-        vehicle_driveable: "yes",
+        referral_source: "google_search",
+        referral_details: "STM mobile servicing",
       },
       "2026-07-14",
     );
@@ -71,6 +72,33 @@ describe("server-side booking sanitization", () => {
     expect(sanitized.postcode).toBe("SW1A 1AA");
     expect(sanitized.car_registration).toBe("AB12CDE");
     expect(sanitized.vehicle_model_id).toBe(123);
+    expect(sanitized.referral_source).toBe("google_search");
+    expect(sanitized.referral_details).toBe("STM mobile servicing");
+  });
+
+  test("requires a valid booking marketing source", () => {
+    expect(() =>
+      sanitizeCreateBookingPayload(
+        {
+          full_name: "Ayyaz Ahmad",
+          phone: "07123456789",
+          email: "ayyaz@example.com",
+          street_address_1: "12 Market Street",
+          city: "London",
+          postcode: "SW1A 1AA",
+          car_registration: "AB12CDE",
+          selected_services: ["engine-oil-filter-replacement"],
+          availability: [
+            {
+              date: "2026-07-20",
+              grouped_windows: ["morning"],
+              exact_slots: [],
+            },
+          ],
+        },
+        "2026-07-14",
+      ),
+    ).toThrow("Tell us how you heard about STM Motors.");
   });
 
   test("rejects invalid customer email addresses", () => {
@@ -145,6 +173,8 @@ describe("booking email templates", () => {
     availability_note: `Gate code <1234>`,
     work_notes: `Please check <em>oil</em> leak`,
     vehicle_driveable: "yes" as const,
+    referral_source: "friend_or_colleague" as const,
+    referral_details: `A friend called <Sam>`,
     total_price: 119.29,
     created_at: "2026-07-14T11:33:00.000Z",
   };
@@ -173,6 +203,9 @@ describe("booking email templates", () => {
     expect(email.subject).toContain("Engine oil & filter replacement");
     expect(email.html).toContain("Estimated price: £77");
     expect(email.text).toContain("customer@example.com");
+    expect(email.text).toContain("Friend or colleague referral");
+    expect(email.html).toContain("A friend called &lt;Sam&gt;");
+    expect(email.text).not.toContain("Vehicle driveable");
   });
 
   test("reports missing booking email configuration keys", () => {

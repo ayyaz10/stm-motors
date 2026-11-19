@@ -36,6 +36,7 @@ export function resolveSiteMode(
     pathname === "/login" ||
     pathname === "/dashboard" ||
     pathname === "/staff" ||
+    pathname.startsWith("/staff/") ||
     pathname === "/accept-invite" ||
     pathname === "/accept-mechanic-invite" ||
     pathname.startsWith("/marketplace/") ||

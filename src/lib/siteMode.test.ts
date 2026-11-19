@@ -42,6 +42,7 @@ describe("STM site mode", () => {
 
   test("opens central staff routes locally without a production redirect", () => {
     expect(resolveSiteMode("localhost", "auto", "/login")).toBe("staff");
+    expect(resolveSiteMode("localhost", "auto", "/staff/dashboard")).toBe("staff");
     expect(resolveSiteMode("127.0.0.1", "auto", "/operations/jobs")).toBe("staff");
     expect(resolveSiteMode("localhost", "staff", "/")).toBe("staff");
   });

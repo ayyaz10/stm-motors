@@ -554,7 +554,7 @@ async function createBookingRecord(
     year: payload.year ?? "",
   });
   const { data, error } = await adminClient.rpc(
-    "create_public_booking_parts_priced",
+    "create_public_booking_parts_priced_with_referral",
     {
     p_full_name: payload.full_name,
     p_phone: payload.phone,
@@ -578,6 +578,8 @@ async function createBookingRecord(
     p_availability_note: payload.availability_note,
     p_work_notes: payload.work_notes,
     p_vehicle_driveable: payload.vehicle_driveable,
+    p_referral_source: payload.referral_source,
+    p_referral_details: payload.referral_details,
     p_latitude: payload.latitude,
     p_longitude: payload.longitude,
     p_geocoded_at: payload.geocoded_at,
