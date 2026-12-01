@@ -1,5 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { submitMechanicApplication } from "../lib/mechanicApplications";
 import MechanicApplicationPage from "./MechanicApplicationPage";
+
+jest.mock("../lib/mechanicApplications", () => ({
+  ...jest.requireActual("../lib/mechanicApplications"),
+  submitMechanicApplication: jest.fn(),
+}));
+
+jest.mock("../components/forms/GoogleRecaptchaField", () => ({
+  __esModule: true,
+  default: ({ onTokenChange }: { onTokenChange: (token: string) => void }) => (
+    <button type="button" onClick={() => onTokenChange("fixture-token")}>
+      Complete CAPTCHA
+    </button>
+  ),
+}));
 
 describe("MechanicApplicationPage", () => {
   beforeEach(() => {
@@ -66,4 +81,69 @@ describe("MechanicApplicationPage", () => {
       screen.getByLabelText(/Who can we thank for the referral/i),
     ).toBeInTheDocument();
   });
+  test("reuses the saved reference after a lost response and ignores concurrent submits", async () => {
+    const draftKey = "stm-mechanic-application-draft";
+    const siteKey = globalThis as { __STM_RECAPTCHA_SITE_KEY__?: string };
+    const previousSiteKey = siteKey.__STM_RECAPTCHA_SITE_KEY__;
+    const submit = jest.mocked(submitMechanicApplication);
+    siteKey.__STM_RECAPTCHA_SITE_KEY__ = "fixture-site-key";
+    window.localStorage.setItem(
+      draftKey,
+      JSON.stringify({
+        currentStep: 3,
+        hasQualifications: false,
+        formState: {
+          firstName: "Ava",
+          lastName: "Miller",
+          email: "applicant@example.test",
+          phone: "07000000000",
+          postcode: "AB12 3CD",
+          mechanicType: "mobile_mechanic",
+          yearsExperience: "4",
+          serviceRadiusMiles: "10",
+          insuranceHeld: ["public_liability"],
+          servicesOffered: ["oil_change"],
+          workTypes: ["mobile_repair"],
+          hasDiagnosticTools: true,
+          hasServiceVan: false,
+          referralSource: "google_search",
+        },
+      }),
+    );
+
+    try {
+      submit.mockRejectedValueOnce(new Error("The response was lost."));
+      const first = render(<MechanicApplicationPage />);
+      fireEvent.click(screen.getByRole("button", { name: "Complete CAPTCHA" }));
+      const button = screen.getByRole("button", { name: "Submit application" });
+      act(() => {
+        fireEvent.click(button);
+        fireEvent.click(button);
+      });
+      expect(await screen.findByText("The response was lost.")).toBeInTheDocument();
+      expect(submit).toHaveBeenCalledTimes(1);
+      const applicationId = submit.mock.calls[0][2];
+      expect(JSON.parse(window.localStorage.getItem(draftKey)!).applicationId).toBe(applicationId);
+      first.unmount();
+
+      submit.mockResolvedValueOnce({
+        id: applicationId,
+        firstName: "Ava",
+        lastName: "Miller",
+        email: "applicant@example.test",
+        postcode: "AB12 3CD",
+        mechanicType: "mobile_mechanic",
+      });
+      render(<MechanicApplicationPage />);
+      fireEvent.click(screen.getByRole("button", { name: "Complete CAPTCHA" }));
+      fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
+      expect(await screen.findByRole("heading", { name: /Thanks, Ava/ })).toBeInTheDocument();
+      expect(submit).toHaveBeenLastCalledWith(expect.anything(), "fixture-token", applicationId);
+      expect(window.localStorage.getItem(draftKey)).toBeNull();
+    } finally {
+      siteKey.__STM_RECAPTCHA_SITE_KEY__ = previousSiteKey;
+      submit.mockReset();
+    }
+  });
+
 });

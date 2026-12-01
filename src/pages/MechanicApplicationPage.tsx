@@ -17,9 +17,9 @@ import GoogleRecaptchaField from "../components/forms/GoogleRecaptchaField";
 import { mechanicServiceOptions as serviceOptions } from "../data/mechanicServiceOptions";
 import type {
   MechanicApplicationInput,
-  MechanicApplicationRecord,
   MechanicApplicationType,
   MechanicReferralSource,
+  SubmittedMechanicApplication,
 } from "../lib/mechanicApplications";
 import {
   mechanicReferralSourceOptions,
@@ -203,6 +203,7 @@ const defaultFormState: MechanicApplicationInput = {
 };
 
 interface MechanicApplicationDraft {
+  applicationId: string | null;
   currentStep: ApplicationStep;
   formState: MechanicApplicationInput;
   hasQualifications: boolean | null;
@@ -271,6 +272,14 @@ function normaliseSavedFormState(value: unknown): MechanicApplicationInput {
   };
 }
 
+function saveMechanicApplicationDraft(draft: MechanicApplicationDraft) {
+  try {
+    window.localStorage.setItem(MECHANIC_APPLICATION_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+  } catch {
+    // The in-memory application ID still protects retries if storage is blocked.
+  }
+}
+
 function readSavedMechanicApplicationDraft():
   | MechanicApplicationDraft
   | null {
@@ -290,6 +299,11 @@ function readSavedMechanicApplicationDraft():
     const parsedDraft = JSON.parse(rawDraft) as Partial<MechanicApplicationDraft>;
 
     return {
+      applicationId:
+        typeof parsedDraft.applicationId === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parsedDraft.applicationId)
+          ? parsedDraft.applicationId
+          : null,
       currentStep: isApplicationStep(parsedDraft.currentStep)
         ? parsedDraft.currentStep
         : 1,
@@ -624,7 +638,7 @@ function MechanicApplicationPage() {
   );
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [submittedApplication, setSubmittedApplication] =
-    useState<MechanicApplicationRecord | null>(null);
+    useState<SubmittedMechanicApplication | null>(null);
   const formCardRef = useRef<HTMLFormElement | null>(null);
   const formHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const shouldQuietResetOpenedStepRef = useRef(false);
@@ -632,7 +646,8 @@ function MechanicApplicationPage() {
   const [quietOpenStep, setQuietOpenStep] = useState<ApplicationStep | null>(
     null,
   );
-  const applicationIdRef = useRef<string | null>(null);
+  const applicationIdRef = useRef(savedDraft?.applicationId ?? null);
+  const submittingRef = useRef(false);
   const recaptchaSiteKey =
     typeof __STM_RECAPTCHA_SITE_KEY__ === "string"
       ? __STM_RECAPTCHA_SITE_KEY__.trim()
@@ -643,14 +658,12 @@ function MechanicApplicationPage() {
       return;
     }
 
-    window.localStorage.setItem(
-      MECHANIC_APPLICATION_DRAFT_STORAGE_KEY,
-      JSON.stringify({
-        currentStep,
-        formState,
-        hasQualifications,
-      } satisfies MechanicApplicationDraft),
-    );
+    saveMechanicApplicationDraft({
+      applicationId: applicationIdRef.current,
+      currentStep,
+      formState,
+      hasQualifications,
+    });
   }, [currentStep, formState, hasQualifications, submittedApplication]);
 
   useEffect(() => {
@@ -910,6 +923,8 @@ function MechanicApplicationPage() {
   };
 
   const submitApplication = async () => {
+    if (submittingRef.current) return;
+
     const firstIncompleteStep = getFirstIncompleteStep();
 
     if (firstIncompleteStep !== null) {
@@ -935,10 +950,17 @@ function MechanicApplicationPage() {
       return;
     }
 
+    submittingRef.current = true;
     try {
       setIsSubmitting(true);
       setSubmissionError(null);
       applicationIdRef.current ??= crypto.randomUUID();
+      saveMechanicApplicationDraft({
+        applicationId: applicationIdRef.current,
+        currentStep,
+        formState,
+        hasQualifications,
+      });
       const application = await submitMechanicApplication(
         formState,
         captchaToken,
@@ -957,6 +979,7 @@ function MechanicApplicationPage() {
           : "Unable to submit the application right now.",
       );
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

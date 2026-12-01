@@ -99,6 +99,33 @@ export async function verifyMarketplaceCaptcha({
   }
 }
 
+export type ResendEmail = {
+  from: string;
+  to: string[];
+  reply_to?: string;
+  subject: string;
+  html: string;
+  text: string;
+};
+
+export function requestResendEmail(
+  apiKey: string,
+  payload: ResendEmail,
+  options?: { idempotencyKey: string; signal: AbortSignal },
+) {
+  const headers = new Headers({
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+  });
+  if (options) headers.set("Idempotency-Key", options.idempotencyKey);
+  return fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    signal: options?.signal,
+  });
+}
+
 export async function sendMarketplaceEmail({
   apiKey,
   from,
@@ -121,20 +148,8 @@ export async function sendMarketplaceEmail({
     return false;
   }
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from,
-      to: [to],
-      reply_to: replyTo,
-      subject,
-      html,
-      text,
-    }),
+  const response = await requestResendEmail(apiKey, {
+    from, to: [to], reply_to: replyTo, subject, html, text,
   });
 
   if (!response.ok) {
