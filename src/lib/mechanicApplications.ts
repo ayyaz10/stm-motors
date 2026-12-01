@@ -119,9 +119,18 @@ interface ApproveMechanicApplicationResponse {
   application: MechanicApplicationRow;
 }
 
+type SubmittedMechanicApplicationRow = Pick<
+  MechanicApplicationRow,
+  "id" | "first_name" | "last_name" | "email" | "postcode" | "mechanic_type"
+>;
+
+export type SubmittedMechanicApplication = Pick<
+  MechanicApplicationRecord,
+  "id" | "firstName" | "lastName" | "email" | "postcode" | "mechanicType"
+>;
+
 interface SubmitMechanicApplicationResponse {
-  application?: MechanicApplicationRow;
-  notificationSent?: boolean;
+  application?: SubmittedMechanicApplicationRow;
   error?: string;
 }
 
@@ -133,22 +142,30 @@ function trimOrNull(value: string): string | null {
   return trimmed ? trimmed : null;
 }
 
+function mapSubmittedMechanicApplication(
+  row: SubmittedMechanicApplicationRow,
+): SubmittedMechanicApplication {
+  return {
+    id: row.id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    email: row.email,
+    postcode: row.postcode,
+    mechanicType: row.mechanic_type,
+  };
+}
+
 function mapMechanicApplicationRecord(
   row: MechanicApplicationRow,
 ): MechanicApplicationRecord {
   return {
-    id: row.id,
+    ...mapSubmittedMechanicApplication(row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     submittedAt: row.submitted_at,
     status: row.status,
-    firstName: row.first_name,
-    lastName: row.last_name,
-    email: row.email,
     phone: row.phone,
-    postcode: row.postcode,
     businessName: row.business_name,
-    mechanicType: row.mechanic_type,
     yearsExperience: row.years_experience,
     serviceRadiusMiles: row.service_radius_miles,
     websiteUrl: row.website_url,
@@ -174,7 +191,7 @@ export async function submitMechanicApplication(
   input: MechanicApplicationInput,
   captchaToken: string,
   applicationId: string,
-): Promise<MechanicApplicationRecord> {
+): Promise<SubmittedMechanicApplication> {
   if (!input.mechanicType) {
     throw new Error("Choose a mechanic type before applying.");
   }
@@ -207,7 +224,7 @@ export async function submitMechanicApplication(
     throw new Error(data?.error || "Application submission returned no record.");
   }
 
-  return mapMechanicApplicationRecord(data.application);
+  return mapSubmittedMechanicApplication(data.application);
 }
 
 export async function fetchMechanicApplications(): Promise<
