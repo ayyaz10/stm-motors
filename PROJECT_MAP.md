@@ -335,7 +335,7 @@ Public website:
 - both public site footers credit and link to STM Consulting Group
 - marketplace public pages share the same 90rem content width and horizontal gutters as the marketplace header
 - marketplace home, inventory, and sell-your-car pages end with the reusable FAQ in `src/components/marketplace/MarketplaceFaqSection.tsx`; the FAQ makes clear that a seller submission is not a guaranteed valuation, offer, or agreement
-- mechanic application notifications are sent server-side by `submit-mechanic-application` through the existing Resend configuration; the browser no longer calls FormSubmit
+- `submit-mechanic-application` validates and saves public mechanic applications. The database queues applicant and HR email in the same transaction, and `send-mechanic-application-notifications` processes the queue using the existing Resend configuration. See [deployment and queue operations](docs/mechanic-application-notifications.md).
 - ops/admin can permanently delete test, spam, or duplicate mechanic applications only while they remain unapproved and are not linked to a staff account
 - ops can remove test or incorrectly created jobs from Job Progress only before check-in or checklist work starts; completed and cancelled jobs are retained
 - marketplace staff can permanently delete draft or archived test/duplicate listings with confirmation, while listings with customer enquiries are retained
