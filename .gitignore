@@ -14,6 +14,18 @@ dist-ssr
 *.tsbuildinfo
 *.zip
 
+# Dated production exports kept locally for manual deployment/recovery
+/stm-autotrader-hostinger-dist-20261111/
+/stmco-uk-hostinger-booking-update-final-2026-09-28/
+/stmco-uk-hostinger-latest-2026-09-28/
+/stmmotors-com-hostinger-booking-update-final-2026-09-28/
+/stmmotors-com-hostinger-latest-2026-09-28/
+/stmmotors-complete-hostinger-build-20261111/
+/stm-motors-co-uk-marketplace-build-2026-08-24/
+/stmmotors-hostinger-dvsa-route-fix-20261111/
+/stm-motors-staff-portal-latest-2026-09-28/
+/writable-check.tmp
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

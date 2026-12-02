@@ -1,17 +1,28 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { findLoqateAddresses, retrieveLoqateAddress } from "../lib/loqateAddressLookup";
 import HomePage from "./HomePage";
 import { consumeHomepageQuoteHandoff } from "../lib/homepageQuoteHandoff";
 
 jest.mock("../lib/navigation", () => ({
   navigateTo: jest.fn(),
 }));
+jest.mock("../lib/loqateAddressLookup", () => ({
+  findLoqateAddresses: jest.fn(),
+  retrieveLoqateAddress: jest.fn(),
+}));
 
 describe("homepage quote entry points", () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    (findLoqateAddresses as jest.Mock).mockReset();
+    (findLoqateAddresses as jest.Mock).mockResolvedValue([]);
+    (retrieveLoqateAddress as jest.Mock).mockReset();
   });
 
-  test("hero validates and hands registration and canonical postcode to booking", () => {
+  afterEach(() => jest.useRealTimers());
+
+  test("hero validates and hands registration and canonical postcode to booking", async () => {
+    jest.useFakeTimers();
     render(<HomePage />);
     const heroButton = screen.getByRole("button", { name: "Get Started" });
     const heroForm = heroButton.closest("form") as HTMLFormElement;
@@ -23,7 +34,7 @@ describe("homepage quote entry points", () => {
     fireEvent.change(within(heroForm).getByRole("textbox", { name: "Vehicle registration" }), {
       target: { value: "invalid" },
     });
-    fireEvent.change(within(heroForm).getByRole("textbox", { name: "Postcode" }), {
+    fireEvent.change(within(heroForm).getByRole("combobox", { name: "Postcode" }), {
       target: { value: "bad postcode" },
     });
     fireEvent.click(within(heroForm).getByRole("button", { name: "Get Started" }));
@@ -33,9 +44,10 @@ describe("homepage quote entry points", () => {
     fireEvent.change(within(heroForm).getByRole("textbox", { name: "Vehicle registration" }), {
       target: { value: "ab12 cde" },
     });
-    fireEvent.change(within(heroForm).getByRole("textbox", { name: "Postcode" }), {
+    fireEvent.change(within(heroForm).getByRole("combobox", { name: "Postcode" }), {
       target: { value: "eh12  5ey" },
     });
+    await act(async () => { jest.advanceTimersByTime(350); await Promise.resolve(); });
     fireEvent.click(within(heroForm).getByRole("button", { name: "Get Started" }));
 
     expect(consumeHomepageQuoteHandoff()).toMatchObject({
@@ -78,6 +90,198 @@ describe("homepage quote entry points", () => {
     });
   });
 
+  test("hero loads, selects, and hands a Loqate address to /book", async () => {
+    jest.useFakeTimers();
+    const selectedAddress = {
+      id: "GB|RM|B|12345|ENG", buildingName: null, buildingNumber: "1", street: "High Street", locality: null,
+      city: "Edinburgh", county: "Midlothian", postcode: "EH12 5EY", country: "United Kingdom",
+      line1: "1 High Street", line2: null, line3: null, formattedAddress: "1 High Street, Edinburgh, EH12 5EY, United Kingdom",
+    };
+    (findLoqateAddresses as jest.Mock).mockResolvedValue([{ id: selectedAddress.id, text: "1 High Street", description: "Edinburgh, EH12 5EY" }]);
+    (retrieveLoqateAddress as jest.Mock).mockResolvedValue(selectedAddress);
+    render(<HomePage />);
+    const heroForm = screen.getByRole("button", { name: "Get Started" }).closest("form") as HTMLFormElement;
+    fireEvent.change(within(heroForm).getByRole("textbox", { name: "Vehicle registration" }), { target: { value: "AB12 CDE" } });
+    fireEvent.change(within(heroForm).getByRole("combobox", { name: "Postcode" }), { target: { value: "eh125ey" } });
+    await act(async () => { jest.advanceTimersByTime(350); await Promise.resolve(); });
+    expect(findLoqateAddresses).toHaveBeenCalledWith("EH12 5EY", expect.any(AbortSignal));
+    const postcodeInput = within(heroForm).getByRole("combobox", { name: "Postcode" });
+    fireEvent.click(screen.getByRole("option", { name: "1 High Street, Edinburgh, EH12 5EY" }));
+    await act(async () => { await Promise.resolve(); });
+    expect(within(heroForm).getByText(selectedAddress.formattedAddress)).toBeInTheDocument();
+    expect(within(heroForm).getByRole("status")).not.toHaveClass("rounded-2xl", "border", "bg-emerald-50/90");
+    expect(postcodeInput).toHaveValue("eh125ey");
+    expect(screen.queryByRole("listbox", { name: "Address suggestions" })).not.toBeInTheDocument();
+    fireEvent.click(within(heroForm).getByRole("button", { name: "Get Started" }));
+    expect(consumeHomepageQuoteHandoff()).toMatchObject({
+      registration: "AB12CDE", postcode: "EH12 5EY", selectedAddress,
+    });
+    jest.useRealTimers();
+  });
+
+  test("changing the postcode ignores an older in-flight address response", async () => {
+    jest.useFakeTimers();
+    let resolveOld!: (value: { id: string; text: string; description: string }[]) => void;
+    let resolveNew!: (value: { id: string; text: string; description: string }[]) => void;
+    (findLoqateAddresses as jest.Mock)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveNew = resolve; }));
+    render(<HomePage />);
+    const heroForm = screen.getByRole("button", { name: "Get Started" }).closest("form") as HTMLFormElement;
+    const postcodeInput = within(heroForm).getByRole("combobox", { name: "Postcode" });
+    fireEvent.change(postcodeInput, { target: { value: "EH12 5EY" } });
+    await act(async () => { jest.advanceTimersByTime(350); });
+    fireEvent.change(postcodeInput, { target: { value: "M1 1AE" } });
+    await act(async () => { jest.advanceTimersByTime(350); });
+    resolveNew([{ id: "new-id", text: "2 New Street", description: "Manchester, M1 1AE" }]);
+    await act(async () => { await Promise.resolve(); });
+    resolveOld([{ id: "old-id", text: "1 Old Street", description: "Edinburgh, EH12 5EY" }]);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole("option", { name: "2 New Street, Manchester, M1 1AE" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "1 Old Street, Edinburgh, EH12 5EY" })).not.toBeInTheDocument();
+    expect(retrieveLoqateAddress).not.toHaveBeenCalled();
+  });
+
+  test("keeps the hero input-only and looks up only after a complete postcode debounce", async () => {
+    jest.useFakeTimers();
+    render(<HomePage />);
+    const heroForm = screen.getByRole("button", { name: "Get Started" }).closest("form") as HTMLFormElement;
+    const postcode = within(heroForm).getByRole("combobox", { name: "Postcode" });
+    expect(screen.queryByRole("listbox", { name: "Address suggestions" })).not.toBeInTheDocument();
+
+    fireEvent.change(postcode, { target: { value: "KY1 2F" } });
+    await act(async () => { jest.advanceTimersByTime(500); });
+    expect(findLoqateAddresses).not.toHaveBeenCalled();
+
+    fireEvent.change(postcode, { target: { value: "KY1 2FN" } });
+    await act(async () => { jest.advanceTimersByTime(349); });
+    expect(findLoqateAddresses).not.toHaveBeenCalled();
+    await act(async () => { jest.advanceTimersByTime(1); await Promise.resolve(); });
+    expect(findLoqateAddresses).toHaveBeenCalledTimes(1);
+    expect(findLoqateAddresses).toHaveBeenCalledWith("KY1 2FN", expect.any(AbortSignal));
+    expect(await screen.findByText("No addresses found for this postcode.")).toBeInTheDocument();
+  });
+
+  test("supports keyboard selection, closes after selection and reopens cached suggestions", async () => {
+    jest.useFakeTimers();
+    const selectedAddress = {
+      id: "GB|RM|B|keyboard", buildingName: null, buildingNumber: "2", street: "Station Road", locality: null,
+      city: "Kirkcaldy", county: "Fife", postcode: "KY1 2FN", country: "United Kingdom",
+      line1: "2 Station Road", line2: null, line3: null,
+      formattedAddress: "2 Station Road, Kirkcaldy, KY1 2FN, United Kingdom",
+    };
+    (findLoqateAddresses as jest.Mock).mockResolvedValue([
+      { id: selectedAddress.id, text: "2 Station Road", description: "Kirkcaldy, KY1 2FN" },
+      { id: "other", text: "3 Station Road", description: "Kirkcaldy, KY1 2FN" },
+    ]);
+    (retrieveLoqateAddress as jest.Mock).mockResolvedValue(selectedAddress);
+    render(<HomePage />);
+    const heroForm = screen.getByRole("button", { name: "Get Started" }).closest("form") as HTMLFormElement;
+    const postcode = within(heroForm).getByRole("combobox", { name: "Postcode" });
+    fireEvent.change(postcode, { target: { value: "KY1 2FN" } });
+    await act(async () => { jest.advanceTimersByTime(350); await Promise.resolve(); });
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+
+    fireEvent.keyDown(postcode, { key: "ArrowDown" });
+    const enter = createEvent.keyDown(postcode, { key: "Enter" });
+    fireEvent(postcode, enter);
+    expect(enter.defaultPrevented).toBe(true);
+    await act(async () => { await Promise.resolve(); });
+    expect(retrieveLoqateAddress).toHaveBeenCalledWith("KY1 2FN", selectedAddress.id, expect.any(AbortSignal));
+    expect(within(heroForm).getByText(selectedAddress.formattedAddress)).toBeInTheDocument();
+    expect(within(heroForm).getByRole("status")).not.toHaveClass("rounded-2xl", "border", "bg-emerald-50/90");
+    expect(screen.queryByRole("listbox", { name: "Address suggestions" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(heroForm).getByRole("button", { name: "Change address" }));
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    expect(findLoqateAddresses).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("listbox", { name: "Address suggestions" })).not.toBeInTheDocument();
+  });
+
+  test("preserves a selected address for formatting-only changes and clears it for a new postcode", async () => {
+    jest.useFakeTimers();
+    const selectedAddress = {
+      id: "GB|RM|B|format", buildingName: null, buildingNumber: "1", street: "Park Road", locality: null,
+      city: "Edinburgh", county: null, postcode: "EH12 5EY", country: "United Kingdom",
+      line1: "1 Park Road", line2: null, line3: null,
+      formattedAddress: "1 Park Road, Edinburgh, EH12 5EY, United Kingdom",
+    };
+    (findLoqateAddresses as jest.Mock).mockResolvedValue([{ id: selectedAddress.id, text: "1 Park Road", description: "Edinburgh, EH12 5EY" }]);
+    (retrieveLoqateAddress as jest.Mock).mockResolvedValue(selectedAddress);
+    render(<HomePage />);
+    const heroForm = screen.getByRole("button", { name: "Get Started" }).closest("form") as HTMLFormElement;
+    const postcode = within(heroForm).getByRole("combobox", { name: "Postcode" });
+    fireEvent.change(postcode, { target: { value: "eh125ey" } });
+    await act(async () => { jest.advanceTimersByTime(350); await Promise.resolve(); });
+    fireEvent.click(screen.getByRole("option", { name: "1 Park Road, Edinburgh, EH12 5EY" }));
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.change(postcode, { target: { value: "EH12   5EY" } });
+    expect(within(heroForm).getByText(selectedAddress.formattedAddress)).toBeInTheDocument();
+    expect(within(heroForm).getByRole("status")).not.toHaveClass("rounded-2xl", "border", "bg-emerald-50/90");
+    expect(findLoqateAddresses).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(postcode, { target: { value: "M1 1AE" } });
+    expect(within(heroForm).queryByText(selectedAddress.formattedAddress)).not.toBeInTheDocument();
+    await act(async () => { jest.advanceTimersByTime(350); await Promise.resolve(); });
+    expect(findLoqateAddresses).toHaveBeenCalledTimes(2);
+  });
+
+  test("shows an inline retry after provider failure and keeps Get Started available", async () => {
+    jest.useFakeTimers();
+    (findLoqateAddresses as jest.Mock)
+      .mockRejectedValueOnce(new Error("provider unavailable"))
+      .mockResolvedValueOnce([{ id: "retry", text: "1 Main Street", description: "Edinburgh, EH12 5EY" }]);
+    render(<HomePage />);
+    const heroForm = screen.getByRole("button", { name: "Get Started" }).closest("form") as HTMLFormElement;
+    const postcode = within(heroForm).getByRole("combobox", { name: "Postcode" });
+    fireEvent.change(postcode, { target: { value: "EH12 5EY" } });
+    await act(async () => { jest.advanceTimersByTime(350); await Promise.resolve(); });
+    expect(await screen.findByText("We couldn't load addresses. Please try again.")).toBeInTheDocument();
+    expect(within(heroForm).getByRole("button", { name: "Get Started" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await act(async () => { jest.advanceTimersByTime(350); await Promise.resolve(); });
+    expect(screen.getByRole("option", { name: "1 Main Street, Edinburgh, EH12 5EY" })).toBeInTheDocument();
+  });
+
+  test("renders long suggestion labels with wrapping and a viewport-anchored portal", async () => {
+    const longLabel = "Flat 12, The Very Long Building Name at 1 Example Road, Edinburgh, EH12 5EY, United Kingdom";
+    (findLoqateAddresses as jest.Mock).mockResolvedValue([{ id: "long", text: longLabel, description: "" }]);
+    render(<HomePage />);
+    const heroForm = screen.getByRole("button", { name: "Get Started" }).closest("form") as HTMLFormElement;
+    const postcode = within(heroForm).getByRole("combobox", { name: "Postcode" });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+    Object.defineProperty(postcode, "getBoundingClientRect", { configurable: true, value: () => ({ x: 24, y: 140, left: 24, right: 366, top: 140, bottom: 196, width: 342, height: 56, toJSON: () => ({}) }) });
+    fireEvent.change(postcode, { target: { value: "EH12 5EY" } });
+    await screen.findByRole("option", { name: longLabel });
+    await waitFor(() => expect(screen.getByRole("listbox").parentElement).toHaveStyle({ position: "fixed", left: "24px", width: "342px" }));
+    expect(screen.getByRole("option", { name: longLabel })).toHaveClass("break-words");
+  });
+
+  test.each([390, 768, 1024, 1366, 1920])("keeps the floating list within a %i px viewport", async (viewportWidth) => {
+    (findLoqateAddresses as jest.Mock).mockResolvedValue([{ id: "viewport", text: "1 Example Road", description: "Edinburgh, EH12 5EY" }]);
+    render(<HomePage />);
+    const heroForm = screen.getByRole("button", { name: "Get Started" }).closest("form") as HTMLFormElement;
+    const postcode = within(heroForm).getByRole("combobox", { name: "Postcode" });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: viewportWidth });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+    const inputWidth = Math.min(440, viewportWidth - 48);
+    const inputLeft = Math.max(24, viewportWidth - inputWidth - 24);
+    Object.defineProperty(postcode, "getBoundingClientRect", { configurable: true, value: () => ({ x: inputLeft, y: 140, left: inputLeft, right: inputLeft + inputWidth, top: 140, bottom: 196, width: inputWidth, height: 56, toJSON: () => ({}) }) });
+    const formCard = postcode.closest("[data-address-form-container]") as HTMLElement;
+    Object.defineProperty(formCard, "getBoundingClientRect", { configurable: true, value: () => ({ x: 16, y: 100, left: 16, right: viewportWidth - 16, top: 100, bottom: 300, width: viewportWidth - 32, height: 200, toJSON: () => ({}) }) });
+    fireEvent.change(postcode, { target: { value: "EH12 5EY" } });
+    await screen.findByRole("option", { name: "1 Example Road, Edinburgh, EH12 5EY" });
+    const popup = screen.getByRole("listbox").parentElement as HTMLElement;
+    await waitFor(() => expect(popup).toHaveStyle({ position: "fixed" }));
+    const left = Number.parseFloat(popup.style.left);
+    const width = Number.parseFloat(popup.style.width);
+    expect(left).toBeGreaterThanOrEqual(8);
+    expect(left + width).toBeLessThanOrEqual(viewportWidth - 8);
+    if (viewportWidth >= 1024) expect(width).toBeGreaterThan(inputWidth);
+    else expect(width).toBe(inputWidth);
+  });
   test("homepage keeps the six benefit cards and responsive hero form grid classes", () => {
     const { container } = render(<HomePage />);
     const whyHeading = screen.getByRole("heading", { name: "Why Choose Us" });

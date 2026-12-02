@@ -430,3 +430,6 @@ enabled = true
 
 [functions.dvsa-vehicle-lookup]
 verify_jwt = false
+
+[functions.loqate-address-lookup]
+verify_jwt = false

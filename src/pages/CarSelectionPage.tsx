@@ -436,6 +436,11 @@ function CarSelectionPage() {
       if (plateLookupVehicle?.registration === normalizeRegistration(formPlateData.registration)) {
         seededUserDetails.carRegistration = normalizeRegistration(formPlateData.registration);
       }
+      if (normalizePostcode(userDetails.postcode) === seededUserDetails.postcode) {
+        seededUserDetails.street1 = userDetails.street1;
+        seededUserDetails.street2 = userDetails.street2;
+        seededUserDetails.city = userDetails.city;
+      }
       setUserDetails(seededUserDetails);
       setCreatedBooking(null);
       setConfirmedVehicleSelectionKey(currentVehicleSelectionKey);
@@ -636,13 +641,18 @@ function CarSelectionPage() {
       setFormDetailsData({ ...initialDetailsData, postcode });
       setSelectedWorks([]);
       setBookingAvailability(INITIAL_BOOKING_AVAILABILITY);
-      setUserDetails(
-        buildSeededUserDetails({
-          activeTab: "plate",
-          formPlateData: nextPlateData,
-          formDetailsData: { ...initialDetailsData, postcode },
-        }),
-      );
+      const seededUserDetails = buildSeededUserDetails({
+        activeTab: "plate",
+        formPlateData: nextPlateData,
+        formDetailsData: { ...initialDetailsData, postcode },
+      });
+      const selectedAddress = homepageHandoff.selectedAddress;
+      if (selectedAddress && normalizePostcode(selectedAddress.postcode) === postcode) {
+        seededUserDetails.street1 = selectedAddress.line1;
+        seededUserDetails.street2 = [selectedAddress.line2, selectedAddress.line3].filter(Boolean).join(", ");
+        seededUserDetails.city = selectedAddress.city;
+      }
+      setUserDetails(seededUserDetails);
       setCreatedBooking(null);
       setConfirmedVehicleSelectionKey(
         buildVehicleSelectionKey({

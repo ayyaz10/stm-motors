@@ -140,19 +140,10 @@ function AboutPage() {
                   Our Story
                 </h2>
                 <p className="text-slate-600 mb-4">
-                  STM Motors began in the United States in 2005 with a simple
-                  idea: car service should feel dependable, straightforward,
-                  and easier to fit around everyday life.
-                </p>
-                <p className="text-slate-600 mb-4">
-                  That same approach now shapes the business in the UK, where
-                  the focus remains on clear communication, careful work, and a
-                  service experience customers can rely on.
+                  STM Motors was built around a simple idea. Looking after your car should be easier to fit around everyday life.
                 </p>
                 <p className="text-slate-600">
-                  Whether the appointment is booked for home, work, or another
-                  suitable address, the aim is the same: consistent standards
-                  and a calmer, more practical way to look after a vehicle.
+                  We bring vehicle servicing and repairs to your home or workplace, where the job and location are suitable. From routine maintenance to diagnosing a fault, our approach is the same. We explain what your vehicle needs, make the costs clear, and agree the work with you before we start.
                 </p>
               </div>
             </div>
@@ -197,7 +188,7 @@ function AboutPage() {
         </div>
       </section>
 
-      <section className="w-full bg-slate-50 py-16 lg:py-24">
+      <section hidden className="w-full bg-slate-50 py-16 lg:py-24">
         <div className="w-full px-6 lg:px-12">
           <div className="max-w-7xl mx-auto">
             <div className="text-center mb-12">

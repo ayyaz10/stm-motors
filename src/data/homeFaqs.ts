@@ -40,9 +40,9 @@ export const homeFaqs: HomeFaqItem[] = [
       "Enter your postcode at the start of the quote or booking flow. That is the quickest way to confirm whether we can arrange a mobile visit in your area.",
   },
   {
-    question: "Why do customers trust STM Motors?",
+    question: "What can I expect when I book with STM Motors?",
     answer:
-      "Customers choose STM Motors for qualified mechanics, clear communication, sensible pricing, and a 1-year warranty on parts and repairs included in the booking.",
+      "We'll explain what work your car needs and what it will cost before you agree to go ahead. Parts and repairs included in your booking come with a 1-year warranty.",
   },
 ];
 

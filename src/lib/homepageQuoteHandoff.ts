@@ -1,4 +1,5 @@
 import { formatPostcode } from "./ukPostcode";
+import type { SelectedLoqateAddress } from "./loqateAddressLookup";
 
 export interface HomepageQuoteValues {
   postcode: string;
@@ -8,6 +9,7 @@ export interface HomepageQuoteValues {
 export interface HomepageQuoteHandoff extends HomepageQuoteValues {
   requestId: string;
   serviceCategory: string;
+  selectedAddress?: SelectedLoqateAddress | null;
 }
 
 const DRAFT_KEY = "stm-homepage-quote-draft";
@@ -42,9 +44,11 @@ export function saveHomepageQuoteDraft(values: HomepageQuoteValues): void {
 
 export function createHomepageQuoteHandoff(
   values: HomepageQuoteValues,
+  selectedAddress: SelectedLoqateAddress | null = null,
 ): HomepageQuoteHandoff {
   const handoff: HomepageQuoteHandoff = {
     ...values,
+    selectedAddress,
     serviceCategory: "",
     requestId:
       typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -75,9 +79,22 @@ export function consumeHomepageQuoteHandoff(): HomepageQuoteHandoff | null {
       registration: parsed.registration,
       postcode: formatPostcode(parsed.postcode),
       serviceCategory: typeof parsed.serviceCategory === "string" ? parsed.serviceCategory : "",
+      selectedAddress: isSelectedAddress(parsed.selectedAddress)
+        ? parsed.selectedAddress
+        : null,
     };
   } catch {
     return null;
   }
+}
+
+function isSelectedAddress(value: unknown): value is SelectedLoqateAddress {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const address = value as Record<string, unknown>;
+  return typeof address.id === "string" &&
+    typeof address.line1 === "string" &&
+    typeof address.city === "string" &&
+    typeof address.postcode === "string" &&
+    typeof address.formattedAddress === "string";
 }
 

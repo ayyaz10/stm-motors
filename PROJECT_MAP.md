@@ -24,7 +24,7 @@ Main entry points:
 Main route/page map:
 
 - `src/pages/HomePage.tsx`: public homepage for STM Motors with hero booking form, service highlights, trust messaging, and UK-wide positioning
-- `src/pages/ServicesPage.tsx`: public services overview focused on oil change and brake pad replacement
+- `src/pages/ServicesPage.tsx`: public services catalogue with URL-synced category tabs for brake, routine servicing, and comfort/chassis services; direct category links use `/services#brake-services`, `/services#routine-servicing`, and `/services#comfort-and-chassis` (also accepts legacy `#comfort-chassis`)
 - `src/pages/AboutPage.tsx`: public brand story and premium-placeholder company positioning
 - `src/pages/ContactPage.tsx`: public contact page with support, coverage, and contact detail blocks
 - `src/pages/CarSelectionPage.tsx`: customer booking journey
@@ -387,3 +387,14 @@ service oriented
 - The booking plate tab uses `src/lib/dvsaMot.ts` for validation and `src/lib/dvsaLookup.ts` to call the `dvsa-vehicle-lookup` Supabase Edge Function.
 - DVSA credentials are configured as Supabase Edge Function secrets; they are not exposed to Vite or the browser.
 - `supabase/migrations/20261111010000_add_dvsa_lookup_rate_limit.sql` stores only hashed-IP throttle buckets.
+
+
+## Homepage address lookup
+
+- `src/components/public/HeroQuickStartForm.tsx` uses `src/components/public/AddressAutocomplete.tsx` to keep postcode entry, address suggestions, and the selected address together in the hero.
+- The autocomplete debounces valid UK postcodes, opens an accessible floating listbox, supports keyboard selection, dismisses on outside interaction, and keeps the result list scrollable and positioned against the input on resize and scroll; desktop results can widen within the hero form while mobile remains aligned to the input.
+- `src/lib/loqateAddressLookup.ts` calls the `loqate-address-lookup` Supabase Edge Function for Find and Retrieve, cancels stale requests, deduplicates in-flight Find requests, and keeps a bounded two-minute in-memory suggestion cache.
+- The selected address appears in a centered green confirmation panel below the hero inputs; the postcode remains visible and Change address reopens suggestions without a new request.
+- The function uses Loqate Capture Find and Retrieve endpoints at services.postcodeanywhere.co.uk; its API key is LOQATE_API_KEY stored as an Edge Function secret.
+- The selected full address travels to /book through the existing one-time session-storage quote handoff and pre-fills the existing street, city, and postcode fields.
+

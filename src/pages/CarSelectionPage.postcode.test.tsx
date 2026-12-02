@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Dispatch, SetStateAction } from "react";
+import type { BookingAvailabilityState } from "../lib/availability";
 import CarSelectionPage from "./CarSelectionPage";
 import { createHomepageQuoteHandoff } from "../lib/homepageQuoteHandoff";
 
@@ -16,6 +17,7 @@ jest.mock("../components/forms/NumberPlateForm", () => ({
   __esModule: true,
   default: (props: MockPlateFormProps) => (
     <div>
+      <input aria-label="Mock registration" value={props.formData.registration} onChange={(event) => props.setFormData((current: { registration: string; postcode: string }) => ({ ...current, registration: event.target.value }))} />
       <input aria-label="Mock postcode" value={props.formData.postcode} onChange={(event) => props.setFormData((current: { registration: string; postcode: string }) => ({ ...current, postcode: event.target.value }))} />
       <button type="button" onClick={() => props.onVehicleFound({ registration: props.formData.registration.replace(/\s/g, "").toUpperCase(), make: "Ford", model: "Focus", fuelType: "Petrol" })}>Identify test vehicle</button>
       <button type="button" onClick={props.goToNextStep}>Continue plate</button>
@@ -35,12 +37,16 @@ jest.mock("../components/forms/CarDetailsForm", () => ({
 
 jest.mock("../components/Steps/WorkSelection", () => ({
   __esModule: true,
-  default: () => <div>Service selection step</div>,
+  default: (props: { goToNextStep: () => void; setSelectedWorks: Dispatch<SetStateAction<string[]>> }) => <div><div>Service selection step</div><button type="button" onClick={() => props.setSelectedWorks(["brake-pads-front-all"])}>Select test service</button><button type="button" onClick={props.goToNextStep}>Continue services</button></div>,
+}));
+jest.mock("../components/Steps/AvailabilitySelection", () => ({
+  __esModule: true,
+  default: (props: { goToNextStep: () => void; setAvailability: Dispatch<SetStateAction<BookingAvailabilityState>> }) => <div><button type="button" onClick={() => props.setAvailability({ dates: [{ date: "2099-01-01", grouped_windows: ["all_day"], exact_slots: [] }], mechanicNote: "" })}>Set test availability</button><button type="button" onClick={props.goToNextStep}>Continue availability</button></div>,
 }));
 
 jest.mock("../lib/seo", () => ({ usePageMetadata: jest.fn() }));
 jest.mock("../lib/useVehicleServicePricing", () => ({
-  useVehicleServicePricing: () => ({ status: "idle", pricing: {}, error: null }),
+  useVehicleServicePricing: () => ({ status: "idle", pricing: null, error: null }),
 }));
 
 const directoryResponse = (postcode: string, country = "Scotland") => ({
@@ -80,6 +86,41 @@ describe("booking postcode coverage gate", () => {
     fireEvent.click(screen.getByRole("button", { name: "Identify test vehicle" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue plate" }));
     expect(await screen.findByText("Service selection step")).toBeInTheDocument();
+  });
+
+  test("prefills the selected address, allows editing, and preserves it when registration changes", async () => {
+    const address = {
+      id: "GB|RM|B|12345|ENG", buildingName: null, buildingNumber: "1", street: "High Street", locality: null,
+      city: "Edinburgh", county: "Midlothian", postcode: "EH12 5EY", country: "United Kingdom",
+      line1: "1 High Street", line2: "Flat 2", line3: null,
+      formattedAddress: "1 High Street, Flat 2, Edinburgh, EH12 5EY, United Kingdom",
+    };
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "EH12 5EY" }, address);
+    render(<CarSelectionPage />);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Identify test vehicle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue plate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select test service" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue services" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set test availability" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue availability" }));
+    const street = await screen.findByLabelText("Street address 1");
+    expect(street).toHaveValue("1 High Street");
+    expect(screen.getByLabelText("Street address 2")).toHaveValue("Flat 2");
+    expect(screen.getByLabelText("City")).toHaveValue("Edinburgh");
+    expect(screen.getByLabelText("Postcode")).toHaveValue("EH12 5EY");
+    fireEvent.change(street, { target: { value: "2 New Road" } });
+    expect(street).toHaveValue("2 New Road");
+    fireEvent.click(screen.getAllByRole("button", { name: "Vehicle" })[0]);
+    fireEvent.change(screen.getByLabelText("Mock registration"), { target: { value: "CD34EFG" } });
+    fireEvent.click(screen.getByRole("button", { name: "Identify test vehicle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue plate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select test service" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue services" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set test availability" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue availability" }));
+    expect(await screen.findByLabelText("Street address 1")).toHaveValue("2 New Road");
+    expect(screen.getByLabelText("Postcode")).toHaveValue("EH12 5EY");
   });
 
   test("checks a direct manual vehicle postcode before service selection", async () => {

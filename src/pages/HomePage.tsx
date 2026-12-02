@@ -119,7 +119,7 @@ const vehicleMakes = [
 ];
 
 const teamCommitments = [
-  "Nearly 20 years of hands-on experience in practical vehicle servicing and repair.",
+
   "Fully qualified and insured professionals for a wide range of mobile car repairs.",
   "Background-checked technicians you can trust at your home or workplace.",
   "Continuous training on modern diagnostics, servicing standards, and vehicle technology.",
@@ -591,7 +591,7 @@ function HomePage() {
                   ) : null}
 
                   <PublicLink
-                    href="/services"
+                    href={`/services#${service.id === "comfort-chassis" ? "comfort-and-chassis" : service.id}`}
                     className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#1c69d4] underline-offset-4 hover:text-[#1557b3] hover:underline"
                   >
                     Explore {service.title.toLowerCase()}
@@ -635,11 +635,13 @@ function HomePage() {
               </h2>
               <p className="mt-4 max-w-3xl text-base leading-8 font-normal text-blue-100/88 sm:text-lg">
                 We work across a wide range of makes and models, from everyday
-                family cars to premium and electric vehicles. If your car is
-                not listed, we can confirm suitability before you book.
+                family cars to premium and electric vehicles.
+              </p>
+              <p className="mt-4 max-w-3xl text-sm leading-6 font-medium text-blue-100/90 sm:text-base">
+                If your car is not listed, we can confirm suitability before you book.
               </p>
 
-              <div className="mt-12 grid gap-8 text-left sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-10 grid gap-8 text-left sm:grid-cols-2 lg:grid-cols-3">
                 {vehicleMakes.map((column) => (
                   <div key={column.join("-")} className="space-y-4">
                     {column.map((make) => (
@@ -678,11 +680,7 @@ function HomePage() {
               <h2 className={sectionHeadingClass}>Our Team</h2>
 
               <p className="mt-6 max-w-3xl text-base leading-8 font-normal text-slate-600 sm:text-lg">
-                At STM Motors, we do not just fix cars, we build trust. Every
-                mechanic on the team is carefully selected, properly qualified,
-                and trained to work to high professional standards. Since 2005,
-                we have focused on delivering honest, reliable car care that
-                comes to you.
+                Our mechanics handle a range of mobile servicing and repairs, from routine maintenance to brake work and fault diagnosis. We select our technicians for their qualifications and practical skills, and we keep you informed about what your vehicle needs and what it will cost before work begins.
               </p>
 
               <div className="mt-8 space-y-3">
