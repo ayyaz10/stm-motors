@@ -32,59 +32,67 @@ The diff was reviewed against the approved scope and passes `git diff --check`. 
 
 ## Compatibility and live checks
 
-R01 adds no schema, RPC or Edge Function change. F03 reuses the existing `loqate-address-lookup` contract and F04 consumes the existing DVSA `manufactureDate` field. These dependencies are present in the source baseline.
+R01 adds no schema, RPC or Edge Function change. F03 reuses the existing `loqate-address-lookup` request path and F04 consumes the established DVSA `manufactureDate` field through the existing `hyper-processor` client. Source-level request and response handling was reviewed. Live endpoint preflight results and the unresolved REST metadata 401 are recorded below.
 
-A live read-only check of Supabase function deployment/state and current Hostinger deployment identity was not possible here: no authorized production Supabase access or approved production build configuration is available, and the public website origins were inaccessible to the available read-only browser. Production compatibility therefore remains **unverified**. Before approval to deploy, the owner must confirm the deployed `loqate-address-lookup` endpoint is available with the existing request/response contract, confirm the DVSA response field, and record the currently deployed frontend commit/build identity. No production behavior is claimed by local tests.
+Live checks were read-only: Auth health GET and Supabase Edge Function OPTIONS requests only. No business lookup, user data fetch, POST submission, database write, migration or production change was made. Edge preflight confirms gateway/CORS reachability only; it does not verify deployed function implementation or its response payload. Hostinger deployment identity and backup state remain unavailable from this environment.
 
-## Tests and build evidence
+
+## Tests and production build
 
 - Focused regressions: 4 suites, 37 tests passed (homepage, mechanic application, vehicle postcode selection, car details form).
 - Full regression suite: 35 suites, 279 tests passed in the preceding R01 preparation run.
 - `npm run lint`: passed.
-- `npm run build`: passed TypeScript, public build, staff build, and required staff output validation.
-- Build used no production `.env`; public values were absent from the process environment. `.env.example` contains placeholders only.
-- These are validation outputs, **not deployable production artifacts**. The owner must make the approved public values available to a clean build using `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (public anon/publishable key only), `VITE_RECAPTCHA_SITE_KEY`, and `VITE_SITE_MODE=auto`. The source of truth currently available in this worktree is only `.env.example` and deployment documentation; neither contains approved production values. Owner action: inject the approved values into the authorized CI/build environment or provide them through the approved secure local build mechanism, then regenerate and re-audit all artifacts. Never put `SUPABASE_SERVICE_ROLE_KEY`, provider credentials, or other private values in frontend variables or build output.
-
-The public `dist/` artifact uses runtime host resolution: `stmmotors.com` selects the service journey and `stmmotors.co.uk` selects the marketplace journey. Both domains deploy the same `dist/` output. Staff uses the separate `dist/staff/` build produced with Vite mode `staff` for `staff.stmmotors.com`.
+- Production-configured `npm run build`: passed TypeScript, public build, staff-mode build, and required staff output validation.
+- Read-only configuration source: `F:\git_repos\car\stm-autotrader\.env.local`. The three public values `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_RECAPTCHA_SITE_KEY` were present and validated in memory. The anon key format/role was confirmed public. The file did not specify `VITE_SITE_MODE`; the build set only that requested value to `auto`, matching the repository's production default. No unrelated environment variables were copied, no config values were printed or written to the candidate, and no service-role key was used.
+- The production public and staff artifacts compile the three public settings; the public bundle also compiles runtime `auto` host selection for `stmmotors.com` and `stmmotors.co.uk`.
+- Sensitive-pattern scan across both emitted build trees: zero common service-role, private-key, Resend, or Fixaroo credential signatures. This scans common patterns and cannot prove arbitrary credentials are absent.
 
 ## Bundle-size investigation
 
-The checked-in baseline artifacts at the verified `main` commit provide the comparable pre-split result:
-
-| Artifact | Entry JavaScript | Gzip |
-| --- | ---: | ---: |
-| Baseline service | 1,291,255 bytes | 350,002 bytes |
-| Baseline marketplace | 1,291,259 bytes | 350,002 bytes |
-| R01 public entry | 501,867 bytes | 145,418 bytes |
-
-R01 reduces the public entry by 789,388 bytes (61.1%) versus baseline service, and by 204,584 gzip bytes (58.5%). The remaining 501.87 KB entry is still above Vite's 500 KiB warning threshold; this explains the warning without indicating that route splitting failed. The build emits route-specific lazy chunks. No excluded feature code was imported to reduce or explain this size.
+The verified baseline artifacts at the R01 base commit have entry bundles of 1,291,255 bytes / 350,002 gzip (service) and 1,291,259 bytes / 350,002 gzip (marketplace). The prior R01 measurement was 501,867 bytes / 145,418 gzip. The production-configured public and staff entry bundles are 501,953 bytes / 145,467 gzip. This is 789,302 bytes (61.1%) smaller than the baseline service entry and 204,535 gzip bytes (58.4%) smaller. The production configuration adds 86 bytes compared with the prior R01 measurement. The Vite 500 KB warning remains and is accepted for this release; no further optimization was performed.
 
 ## Artifact routing, configuration and fingerprints
 
-Public `dist/index.html` references `/assets/index-B7JGgr7o.js` and `/assets/index-DAVUEbNl.css`. It is configured for runtime `auto` site selection and includes both production host mappings. Staff `dist/staff/index.html` references `/assets/index-DvEB_ssM.js` and `/assets/index-DAVUEbNl.css`, with the staff build mode and separate output root validated by `prepare-staff-output.mjs --require-main`.
+Build output locations:
 
-`dist/.htaccess` serves real files, delegates `/staff/` routes to the staff root, and falls back to the public `index.html`. `dist/staff/.htaccess` serves real files, leaves missing file-like paths as 404s, and sends extensionless app routes to its own `index.html`.
+- `C:\Users\Ayyaz\AppData\Local\Temp\stm-autotrader-r01\dist` — runtime-auto public artifact for `stmmotors.com` service and `stmmotors.co.uk` marketplace roots.
+- `C:\Users\Ayyaz\AppData\Local\Temp\stm-autotrader-r01\dist\staff` — staff-mode output for the `staff.stmmotors.com` document root. The normal build also includes it below the public `dist/staff/` route.
 
-SHA-256 fingerprints for the validation build (all must be regenerated after production configuration is supplied):
+Both HTML files reference `/assets/index-DVRha7qk.js` and `/assets/index-DAVUEbNl.css`; all references resolve within their respective deployment roots. `dist/.htaccess` serves existing files, delegates `/staff/` to the nested staff root, and falls back to the public app shell. `dist/staff/.htaccess` keeps missing file-like paths as 404s and sends extensionless routes to the staff app shell. Both rewrite-rule checks passed.
 
-- `dist/index.html`: `A58FC74F344D85B2A8D55842842B28F2F6A8E783C65B3F28B2FBA17E1964A345`
+Production-configured SHA-256 fingerprints:
+
+- `dist/index.html`: `26C09A9B1C42DC05B0CBF8C8125847548119E2523395D979E5A9EADCA9D8050F`
 - `dist/.htaccess`: `C35D43FA3308E73380496FE779C61A5AF808078B5B0414F850596ACF3EF0C35D`
-- `dist/assets/index-B7JGgr7o.js`: `0A4BF36A1E8D02499D0295DDCC468697E79C2847A5546957B39B80026D095376`
+- `dist/assets/index-DVRha7qk.js` (501,953 bytes; 145,467 gzip): `27D6C8CDE0E76DF4F84236FB9BA9345B8F856A893CCA0C862C70BFF1696148C2`
 - `dist/assets/index-DAVUEbNl.css`: `4F98FB148A7E8C02FAC1ED83E820B423EE30DB2C0EB3B8DFF4D7A0BA91B5D216`
-- `dist/staff/index.html`: `57B0D1E604E36BDF7584E5A46629C010D5444AD32520A4000B2B94C2A4A3E4E1`
+- `dist/staff/index.html`: `26C09A9B1C42DC05B0CBF8C8125847548119E2523395D979E5A9EADCA9D8050F`
 - `dist/staff/.htaccess`: `A50865F361388354F6CDB99A0ADC36009C13D060AEAD4A371CAF866070E0C2C4`
-- `dist/staff/assets/index-DvEB_ssM.js`: `51D6AD2BC6B837B5F2C424AF2FBFF8D20CC80A5AB38E8CCBDAD8E634C5586EB2`
+- `dist/staff/assets/index-DVRha7qk.js` (501,953 bytes; 145,467 gzip): `27D6C8CDE0E76DF4F84236FB9BA9345B8F856A893CCA0C862C70BFF1696148C2`
 - `dist/staff/assets/index-DAVUEbNl.css`: `4F98FB148A7E8C02FAC1ED83E820B423EE30DB2C0EB3B8DFF4D7A0BA91B5D216`
 
-A sensitive-pattern scan of emitted artifacts found no common service-role, provider-key, private-key, or cloud-key signatures. The configured Supabase URL was absent, as expected for this validation build. Pattern scans cannot establish that arbitrary credentials are absent; rerun the audit on production-configured output and confirm only public client values are present.
+These hashes identify the build made from the existing R01 release commit with the public config source noted above. Rebuild and replace this fingerprint record if that source configuration changes.
 
-## Release blockers and owner actions
+## Live read-only backend checks
 
-1. **Production build configuration:** provide the four public build settings above via the approved build environment; regenerate the public and staff outputs and record fresh fingerprints. Do not provide or compile private credentials.
-2. **Live backend compatibility:** use authorized read-only production access to verify the live `loqate-address-lookup` function and DVSA response field; record current frontend/backend identity. R01 itself includes no backend change.
-3. **Hostinger baseline and backup:** current document roots and existing backups could not be inspected. Before deployment, owner verifies the exact roots for `stmmotors.com`, `stmmotors.co.uk`, and `staff.stmmotors.com`; records the currently deployed build identity; and creates dated, restorable archives of each full root including `index.html`, `.htaccess`, static metadata, and all assets referenced by the deployed HTML. Record SHA-256 manifests and verify archive restore access before starting an upload.
-4. **Bundle warning:** retain the measured size evidence above and have the owner accept the 501.87 KB entry warning or request further optimization before production release.
-5. **Post-deploy behavior:** after approval and upload, perform the smoke checks below and record results separately from build/test results.
+No business lookup or write request was sent. Using only the public anon key:
+
+- Supabase Auth health GET: HTTP 200.
+- `loqate-address-lookup` OPTIONS preflight: HTTP 204, POST allowed and requested CORS origin accepted for both `https://stmmotors.com` and `https://stmmotors.co.uk`.
+- `hyper-processor` OPTIONS preflight: HTTP 204, POST allowed and origin accepted for `https://stmmotors.com` (the service flow using F04); HTTP 403 / origin rejected for `https://stmmotors.co.uk`. F04 is not used by the marketplace route. Preflight confirms gateway/CORS reachability only, not the function's live code or `manufactureDate` response.
+- Supabase REST metadata root GET returned HTTP 401 with the configured public key, including when the key was supplied as a bearer token. This does not establish the app's specific table/RPC behavior, but leaves REST API compatibility unresolved and must be investigated before deployment.
+
+
+## Remaining owner actions before deployment
+
+1. **Resolve Supabase REST 401:** using authorized read-only project access, confirm the configured production URL and public anon/publishable key are a matching pair and verify the existing public client can make an expected harmless read-only REST request. If not, supply the approved matching public pair and regenerate both artifacts. Never use a service-role key.
+2. **Confirm live function contracts:** the address lookup and vehicle lookup preflights passed on the service origin, but no business request was made. Confirm the deployed `loqate-address-lookup` request/response and `hyper-processor` DVSA payload (`manufactureDate`) through the owner's read-only backend evidence or an approved test path. Confirm the marketplace does not require `hyper-processor`; its current preflight from `.co.uk` is rejected by CORS.
+3. **Hostinger baseline and backup:** current document roots and existing backups were not accessible. Before deployment, confirm the exact roots for `stmmotors.com`, `stmmotors.co.uk`, and `staff.stmmotors.com`; record current deployed build identity; create dated, restorable full-root backups including deployed HTML, `.htaccess`, metadata and referenced assets; save SHA-256 manifests and verify restore access.
+4. **reCAPTCHA domains:** confirm the configured public site key permits the production hostnames required by the enabled forms.
+5. **Post-deploy behavior:** after owner approval and upload, smoke-test `.com` booking/mechanic application, `.co.uk` marketplace home and route refresh, staff login and route refresh, mobile/desktop address lookup, independent quote forms, long address wrapping, and vehicle-year hydration. Record remote hashes and test outcomes separately from local checks.
+
+The measured bundle size is accepted for R01; no further optimization is required for this release.
+
 
 ## Approval-gated GitHub push
 
