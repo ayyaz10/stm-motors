@@ -741,7 +741,11 @@ function CarDetailsForm({
           <label className="public-label" htmlFor="year">
             Model year
           </label>
-          {yearSuggestion ? (
+          {yearSuggestion?.basis === "manufacture" && formData.year === yearSuggestion.year ? (
+            <p className="text-sm text-[var(--public-muted)]">
+              DVSA manufacture year {yearSuggestion.year} is prefilled. It may differ from the first registration year; review or change the model year below.
+            </p>
+          ) : yearSuggestion ? (
             <p className="text-sm text-[var(--public-muted)]">
               DVSA {yearSuggestion.basis === "manufacture" ? "manufacture date" : yearSuggestion.basis === "first-used" ? "first-used date" : "registration date"} suggests {yearSuggestion.year}. {yearOptions.some((option) => option.value === yearSuggestion.year) ? "Choose it below to confirm the model year, or select a different year." : "That year is not listed for this catalogue model. Please choose the correct supported model year below."}
             </p>

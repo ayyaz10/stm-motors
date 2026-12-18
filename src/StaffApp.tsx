@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import StaffPortalShell from "./components/staff/StaffPortalShell";
+import RouteLoadingFallback from "./components/RouteLoadingFallback";
 import {
   getCurrentSession,
   getStaffProfile,
@@ -20,21 +21,21 @@ import {
   stripStaffBasePath,
 } from "./lib/staffPortal";
 import { STAFF_SITE_ORIGIN } from "./lib/siteMode";
-import MechanicDashboardPage from "./pages/MechanicDashboardPage";
-import MechanicJobOverviewPage from "./pages/MechanicJobOverviewPage";
-import OpsAssignJobPage from "./pages/OpsAssignJobPage";
-import OpsJobProgressPage from "./pages/OpsJobProgressPage";
-import OpsMechanicApplicationsPage from "./pages/OpsMechanicApplicationsPage";
-import ServiceChecklistPage from "./pages/ServiceChecklistPage";
-import VehicleCheckInPage from "./pages/VehicleCheckInPage";
-import MarketplaceAcceptInvitePage from "./pages/marketplace/admin/MarketplaceAcceptInvitePage";
-import MarketplaceEnquiriesAdminPage from "./pages/marketplace/admin/MarketplaceEnquiriesAdminPage";
-import MarketplaceListingEditorPage from "./pages/marketplace/admin/MarketplaceListingEditorPage";
-import MarketplaceListingsAdminPage from "./pages/marketplace/admin/MarketplaceListingsAdminPage";
-import MarketplaceStaffAdminPage from "./pages/marketplace/admin/MarketplaceStaffAdminPage";
-import StaffMechanicInvitePage from "./pages/staff/StaffMechanicInvitePage";
-import StaffPortalDashboardPage from "./pages/staff/StaffPortalDashboardPage";
-import StaffPortalLoginPage from "./pages/staff/StaffPortalLoginPage";
+const MechanicDashboardPage = lazy(() => import("./pages/MechanicDashboardPage"));
+const MechanicJobOverviewPage = lazy(() => import("./pages/MechanicJobOverviewPage"));
+const OpsAssignJobPage = lazy(() => import("./pages/OpsAssignJobPage"));
+const OpsJobProgressPage = lazy(() => import("./pages/OpsJobProgressPage"));
+const OpsMechanicApplicationsPage = lazy(() => import("./pages/OpsMechanicApplicationsPage"));
+const ServiceChecklistPage = lazy(() => import("./pages/ServiceChecklistPage"));
+const VehicleCheckInPage = lazy(() => import("./pages/VehicleCheckInPage"));
+const MarketplaceAcceptInvitePage = lazy(() => import("./pages/marketplace/admin/MarketplaceAcceptInvitePage"));
+const MarketplaceEnquiriesAdminPage = lazy(() => import("./pages/marketplace/admin/MarketplaceEnquiriesAdminPage"));
+const MarketplaceListingEditorPage = lazy(() => import("./pages/marketplace/admin/MarketplaceListingEditorPage"));
+const MarketplaceListingsAdminPage = lazy(() => import("./pages/marketplace/admin/MarketplaceListingsAdminPage"));
+const MarketplaceStaffAdminPage = lazy(() => import("./pages/marketplace/admin/MarketplaceStaffAdminPage"));
+const StaffMechanicInvitePage = lazy(() => import("./pages/staff/StaffMechanicInvitePage"));
+const StaffPortalDashboardPage = lazy(() => import("./pages/staff/StaffPortalDashboardPage"));
+const StaffPortalLoginPage = lazy(() => import("./pages/staff/StaffPortalLoginPage"));
 
 function AccessNotice({ title, message, action }: { title: string; message: string; action?: { label: string; run: () => void } }) {
   return <main className="flex min-h-[75vh] items-center justify-center bg-slate-100 px-5"><section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-sm"><h1 className="text-2xl font-bold">{title}</h1><p className="mt-3 text-sm leading-6 text-slate-600">{message}</p>{action ? <button type="button" onClick={action.run} className="mt-6 rounded-xl bg-[#1c69d4] px-5 py-3 font-semibold text-white">{action.label}</button> : null}</section></main>;
@@ -114,13 +115,13 @@ function StaffApp() {
     try { await signOutStaff(); } finally { setSession(null); setProfile(null); navigateTo(STAFF_PORTAL_ROUTES.login, true); }
   };
 
-  if (pathname === STAFF_PORTAL_ROUTES.acceptInvite) return <MarketplaceAcceptInvitePage canonicalOrigin={STAFF_SITE_ORIGIN} canonicalPath={STAFF_PORTAL_ROUTES.acceptInvite} successHref={basePath ? `${basePath}${STAFF_PORTAL_ROUTES.dashboard}` : STAFF_PORTAL_ROUTES.dashboard} />;
-  if (pathname === STAFF_PORTAL_ROUTES.acceptMechanicInvite) return <StaffMechanicInvitePage />;
+  if (pathname === STAFF_PORTAL_ROUTES.acceptInvite) return <Suspense fallback={<RouteLoadingFallback />}><MarketplaceAcceptInvitePage canonicalOrigin={STAFF_SITE_ORIGIN} canonicalPath={STAFF_PORTAL_ROUTES.acceptInvite} successHref={basePath ? `${basePath}${STAFF_PORTAL_ROUTES.dashboard}` : STAFF_PORTAL_ROUTES.dashboard} /></Suspense>;
+  if (pathname === STAFF_PORTAL_ROUTES.acceptMechanicInvite) return <Suspense fallback={<RouteLoadingFallback />}><StaffMechanicInvitePage /></Suspense>;
 
   if (pathname === STAFF_PORTAL_ROUTES.login) {
     if (sessionLoading || (session && profileLoading)) return <AccessNotice title="Checking staff access" message="Verifying your secure STM Motors session…" />;
     if (session && !profile) return <AccessNotice title="Staff access unavailable" message={authError || "This signed-in account does not have an active Admin, Ops or Mechanic profile."} action={{ label: "Sign out", run: () => void signOut() }} />;
-    return <StaffPortalLoginPage />;
+    return <Suspense fallback={<RouteLoadingFallback />}><StaffPortalLoginPage /></Suspense>;
   }
 
   if (sessionLoading || profileLoading) return <AccessNotice title="Checking staff access" message="Verifying your secure STM Motors session…" />;
@@ -160,7 +161,7 @@ function StaffApp() {
   else if (pathname === STAFF_PORTAL_ROUTES.mechanicCheckIn) content = <VehicleCheckInPage jobId={params.get("jobId") ?? undefined} jobReference={params.get("jobReference") ?? undefined} bookingId={params.get("bookingId") ?? undefined} bookingNumber={params.get("bookingNumber") ?? undefined} signedInMechanicName={displayName} signedInMechanicEmail={session.user.email} isReviewMode={reviewOnly} onOpenChecklist={() => navigateTo(`${STAFF_PORTAL_ROUTES.mechanicChecklist}${search}`)} onOpenOverview={() => navigateTo(`${STAFF_PORTAL_ROUTES.mechanicOverview}${search}`)} onOpenDashboard={backToWorkflowSource} />;
   else content = <AccessNotice title="Page not found" message="This staff portal route does not exist." />;
 
-  return <StaffPortalShell currentPath={pathname} staffName={displayName} staffRole={profile.role} onSignOut={() => void signOut()}>{content}</StaffPortalShell>;
+  return <StaffPortalShell currentPath={pathname} staffName={displayName} staffRole={profile.role} onSignOut={() => void signOut()}><Suspense fallback={<RouteLoadingFallback />}>{content}</Suspense></StaffPortalShell>;
 }
 
 export default StaffApp;

@@ -1,10 +1,16 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { submitMechanicApplication } from "../lib/mechanicApplications";
+import { findLoqateAddresses, retrieveLoqateAddress } from "../lib/loqateAddressLookup";
 import MechanicApplicationPage from "./MechanicApplicationPage";
 
 jest.mock("../lib/mechanicApplications", () => ({
   ...jest.requireActual("../lib/mechanicApplications"),
   submitMechanicApplication: jest.fn(),
+}));
+
+jest.mock("../lib/loqateAddressLookup", () => ({
+  findLoqateAddresses: jest.fn(),
+  retrieveLoqateAddress: jest.fn(),
 }));
 
 jest.mock("../components/forms/GoogleRecaptchaField", () => ({
@@ -20,6 +26,8 @@ describe("MechanicApplicationPage", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.history.replaceState(null, "", "/mechanic/apply");
+    (findLoqateAddresses as jest.Mock).mockReset().mockResolvedValue([]);
+    (retrieveLoqateAddress as jest.Mock).mockReset();
   });
 
   test("presents useful mechanic information without approval or review sections", () => {
@@ -52,6 +60,36 @@ describe("MechanicApplicationPage", () => {
     expect(screen.getByPlaceholderText("First name")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Last name")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+  });
+
+  test("finds and selects an address for the mechanic postcode", async () => {
+    jest.useFakeTimers();
+    const selectedAddress = {
+      id: "GB|RM|B|mechanic-mobile", buildingName: null, buildingNumber: "4", street: "Market Street", locality: null,
+      city: "Milton Keynes", county: "Buckinghamshire", postcode: "MK1 2AB", country: "United Kingdom",
+      line1: "4 Market Street", line2: null, line3: null,
+      formattedAddress: "4 Market Street, Milton Keynes, MK1 2AB, United Kingdom",
+    };
+    (findLoqateAddresses as jest.Mock).mockResolvedValue([
+      { id: selectedAddress.id, text: "4 Market Street", description: "Milton Keynes, MK1 2AB" },
+    ]);
+    (retrieveLoqateAddress as jest.Mock).mockResolvedValue(selectedAddress);
+
+    try {
+      render(<MechanicApplicationPage />);
+      const postcode = screen.getByRole("combobox", { name: "Postcode" });
+      fireEvent.change(postcode, { target: { value: "MK1 2AB" } });
+      await act(async () => { jest.advanceTimersByTime(350); await Promise.resolve(); });
+      fireEvent.click(screen.getByRole("option", { name: "4 Market Street, Milton Keynes, MK1 2AB" }));
+      await act(async () => { await Promise.resolve(); });
+
+      expect(findLoqateAddresses).toHaveBeenCalledWith("MK1 2AB", expect.any(AbortSignal));
+      expect(retrieveLoqateAddress).toHaveBeenCalledWith("MK1 2AB", selectedAddress.id, expect.any(AbortSignal));
+      expect(postcode).toHaveValue("MK1 2AB");
+      expect(screen.getByText(selectedAddress.formattedAddress)).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("captures the marketing source and optional referral details at the end", () => {

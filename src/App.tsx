@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import StaffSessionStatus from "./components/auth/StaffSessionStatus";
 import StaffPortalRedirect from "./components/auth/StaffPortalRedirect";
 import PublicLayout from "./components/public/PublicLayout";
-import ServiceDetailPage from "./components/public/ServiceDetailPage";
+import RouteLoadingFallback from "./components/RouteLoadingFallback";
 import { findLegalPageByPath } from "./data/legalPages";
 import {
   getCurrentSession,
@@ -15,24 +15,26 @@ import {
 } from "./lib/auth";
 import { navigateTo } from "./lib/navigation";
 import { mapLegacyStaffPath } from "./lib/staffPortal";
-import AboutPage from "./pages/AboutPage";
-import CarSelectionPage from "./pages/CarSelectionPage";
-import ContactPage from "./pages/ContactPage";
-import HomePage from "./pages/HomePage";
-import HeroPreviewPage from "./pages/HeroPreviewPage";
-import MechanicDashboardPage from "./pages/MechanicDashboardPage";
-import MechanicApplicationPage from "./pages/MechanicApplicationPage";
-import MechanicJobOverviewPage from "./pages/MechanicJobOverviewPage";
-import OpsAssignJobPage from "./pages/OpsAssignJobPage";
-import OpsMechanicApplicationsPage from "./pages/OpsMechanicApplicationsPage";
-import OpsJobProgressPage from "./pages/OpsJobProgressPage";
-import ServiceChecklistPage from "./pages/ServiceChecklistPage";
-import ServicesPage from "./pages/ServicesPage";
-import StaffLoginPage from "./pages/StaffLoginPage";
-import TermsPage from "./pages/TermsPage";
-import VehicleCheckInPage from "./pages/VehicleCheckInPage";
 import { findServicePageByPath } from "./data/servicePages";
 import "./App.css";
+
+const ServiceDetailPage = lazy(() => import("./components/public/ServiceDetailPage"));
+const AboutPage = lazy(() => import("./pages/AboutPage"));
+const CarSelectionPage = lazy(() => import("./pages/CarSelectionPage"));
+const ContactPage = lazy(() => import("./pages/ContactPage"));
+const HomePage = lazy(() => import("./pages/HomePage"));
+const HeroPreviewPage = lazy(() => import("./pages/HeroPreviewPage"));
+const MechanicDashboardPage = lazy(() => import("./pages/MechanicDashboardPage"));
+const MechanicApplicationPage = lazy(() => import("./pages/MechanicApplicationPage"));
+const MechanicJobOverviewPage = lazy(() => import("./pages/MechanicJobOverviewPage"));
+const OpsAssignJobPage = lazy(() => import("./pages/OpsAssignJobPage"));
+const OpsMechanicApplicationsPage = lazy(() => import("./pages/OpsMechanicApplicationsPage"));
+const OpsJobProgressPage = lazy(() => import("./pages/OpsJobProgressPage"));
+const ServiceChecklistPage = lazy(() => import("./pages/ServiceChecklistPage"));
+const ServicesPage = lazy(() => import("./pages/ServicesPage"));
+const StaffLoginPage = lazy(() => import("./pages/StaffLoginPage"));
+const TermsPage = lazy(() => import("./pages/TermsPage"));
+const VehicleCheckInPage = lazy(() => import("./pages/VehicleCheckInPage"));
 
 function MarketplaceDomainRedirect() {
   const isLocalPreview =
@@ -650,10 +652,10 @@ function App() {
     Boolean(matchedLegalPage);
   const renderedPageContent = shouldUsePublicLayout ? (
     <PublicLayout key={pathname} currentPath={pathname}>
-      {pageContent}
+      <Suspense fallback={<RouteLoadingFallback />}>{pageContent}</Suspense>
     </PublicLayout>
   ) : (
-    pageContent
+    <Suspense fallback={<RouteLoadingFallback />}>{pageContent}</Suspense>
   );
 
   return (

@@ -8,7 +8,7 @@ type MockPlateFormData = { registration: string; postcode: string };
 type MockPlateFormProps = {
   formData: MockPlateFormData;
   setFormData: Dispatch<SetStateAction<MockPlateFormData>>;
-  onVehicleFound: (vehicle: { registration: string; make: string; model: string; fuelType: string }) => void;
+  onVehicleFound: (vehicle: { registration: string; make: string; model: string; fuelType: string; registrationDate: string | null; firstUsedDate: string | null; manufactureDate: string | null }) => void;
   goToNextStep: () => void;
   onCompleteManually: () => void;
 };
@@ -19,7 +19,8 @@ jest.mock("../components/forms/NumberPlateForm", () => ({
     <div>
       <input aria-label="Mock registration" value={props.formData.registration} onChange={(event) => props.setFormData((current: { registration: string; postcode: string }) => ({ ...current, registration: event.target.value }))} />
       <input aria-label="Mock postcode" value={props.formData.postcode} onChange={(event) => props.setFormData((current: { registration: string; postcode: string }) => ({ ...current, postcode: event.target.value }))} />
-      <button type="button" onClick={() => props.onVehicleFound({ registration: props.formData.registration.replace(/\s/g, "").toUpperCase(), make: "Ford", model: "Focus", fuelType: "Petrol" })}>Identify test vehicle</button>
+      <button type="button" onClick={() => props.onVehicleFound({ registration: props.formData.registration.replace(/\s/g, "").toUpperCase(), make: "Ford", model: "Focus", fuelType: "Petrol", registrationDate: "2012-04-05", firstUsedDate: "2012-04-01", manufactureDate: "2011-12-01" })}>Identify test vehicle</button>
+      <button type="button" onClick={() => props.onVehicleFound({ registration: props.formData.registration.replace(/\s/g, "").toUpperCase(), make: "Ford", model: "Focus", fuelType: "Petrol", registrationDate: "2012-04-05", firstUsedDate: "2012-04-01", manufactureDate: null })}>Identify vehicle without manufacture date</button>
       <button type="button" onClick={props.goToNextStep}>Continue plate</button>
       <button type="button" onClick={props.onCompleteManually}>Manual vehicle details</button>
     </div>
@@ -28,8 +29,10 @@ jest.mock("../components/forms/NumberPlateForm", () => ({
 
 jest.mock("../components/forms/CarDetailsForm", () => ({
   __esModule: true,
-  default: (props: { goToNextStep: () => void }) => (
+  default: (props: { goToNextStep: () => void; formData: { year: string }; yearSuggestion: { year: string; basis: string } | null }) => (
     <div>
+      <output data-testid="manual-year">{props.formData.year}</output>
+      <output data-testid="manual-year-suggestion">{props.yearSuggestion?.basis ?? "none"}</output>
       <button type="button" onClick={props.goToNextStep}>Continue manual</button>
     </div>
   ),
@@ -37,7 +40,7 @@ jest.mock("../components/forms/CarDetailsForm", () => ({
 
 jest.mock("../components/Steps/WorkSelection", () => ({
   __esModule: true,
-  default: (props: { goToNextStep: () => void; setSelectedWorks: Dispatch<SetStateAction<string[]>> }) => <div><div>Service selection step</div><button type="button" onClick={() => props.setSelectedWorks(["brake-pads-front-all"])}>Select test service</button><button type="button" onClick={props.goToNextStep}>Continue services</button></div>,
+  default: (props: { goToNextStep: () => void; setSelectedWorks: Dispatch<SetStateAction<string[]>>; formDetailsData: { year: string } }) => <div><div>Service selection step</div><output data-testid="quote-year">{props.formDetailsData.year}</output><button type="button" onClick={() => props.setSelectedWorks(["brake-pads-front-all"])}>Select test service</button><button type="button" onClick={props.goToNextStep}>Continue services</button></div>,
 }));
 jest.mock("../components/Steps/AvailabilitySelection", () => ({
   __esModule: true,
@@ -71,6 +74,42 @@ describe("booking postcode coverage gate", () => {
   afterEach(() => {
     jest.restoreAllMocks();
     delete (globalThis as { fetch?: typeof fetch }).fetch;
+  });
+
+  test("prefills the manufacturing year in manual details while keeping registration year separate", async () => {
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "EH12 5EY" });
+    render(<CarSelectionPage />);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Identify test vehicle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manual vehicle details" }));
+
+    expect(screen.getByTestId("manual-year")).toHaveTextContent("2011");
+    expect(screen.getByTestId("manual-year-suggestion")).toHaveTextContent("manufacture");
+  });
+
+  test("does not substitute first-use or registration year when manufacture date is unavailable", async () => {
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "EH12 5EY" });
+    render(<CarSelectionPage />);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Identify vehicle without manufacture date" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manual vehicle details" }));
+
+    expect(screen.getByTestId("manual-year")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("manual-year-suggestion")).toHaveTextContent("first-used");
+  });
+
+  test("uses the manufacturing year in the plate lookup quote details", async () => {
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "EH12 5EY" });
+    render(<CarSelectionPage />);
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Identify test vehicle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue plate" }));
+
+    expect(await screen.findByText("Service selection step")).toBeInTheDocument();
+    expect(screen.getByTestId("quote-year")).toHaveTextContent("2011");
   });
 
   test("checks the homepage handoff postcode and permits plate confirmation when covered", async () => {

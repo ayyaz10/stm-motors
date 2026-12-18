@@ -1,15 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import StaffPortalRedirect from "./components/auth/StaffPortalRedirect";
 import MarketplaceLayout from "./components/marketplace/MarketplaceLayout";
+import RouteLoadingFallback from "./components/RouteLoadingFallback";
 import { navigateTo } from "./lib/navigation";
 import { mapLegacyStaffPath } from "./lib/staffPortal";
 import { STAFF_SITE_ORIGIN } from "./lib/siteMode";
-import MarketplaceContactPage from "./pages/marketplace/MarketplaceContactPage";
-import MarketplaceHomePage from "./pages/marketplace/MarketplaceHomePage";
-import MarketplaceInventoryPage from "./pages/marketplace/MarketplaceInventoryPage";
-import MarketplaceVehiclePage from "./pages/marketplace/MarketplaceVehiclePage";
-import SellYourCarPage from "./pages/marketplace/SellYourCarPage";
-import MarketplaceAcceptInvitePage from "./pages/marketplace/admin/MarketplaceAcceptInvitePage";
+const MarketplaceContactPage = lazy(() => import("./pages/marketplace/MarketplaceContactPage"));
+const MarketplaceHomePage = lazy(() => import("./pages/marketplace/MarketplaceHomePage"));
+const MarketplaceInventoryPage = lazy(() => import("./pages/marketplace/MarketplaceInventoryPage"));
+const MarketplaceVehiclePage = lazy(() => import("./pages/marketplace/MarketplaceVehiclePage"));
+const SellYourCarPage = lazy(() => import("./pages/marketplace/SellYourCarPage"));
+const MarketplaceAcceptInvitePage = lazy(() => import("./pages/marketplace/admin/MarketplaceAcceptInvitePage"));
 
 function MarketplaceApp() {
   const [location, setLocation] = useState({ pathname: window.location.pathname, search: window.location.search });
@@ -42,7 +43,8 @@ function MarketplaceApp() {
     content = <section className="mx-auto max-w-3xl px-6 py-24 text-center"><h1 className="text-4xl font-bold">Page not found</h1><button onClick={() => navigateTo("/")} className="mt-7 rounded-xl bg-[#1c69d4] px-5 py-3 font-semibold text-white">Marketplace home</button></section>;
   }
 
-  return usePublicLayout ? <MarketplaceLayout currentPath={pathname}>{content}</MarketplaceLayout> : content;
+  const page = <Suspense fallback={<RouteLoadingFallback />}>{content}</Suspense>;
+  return usePublicLayout ? <MarketplaceLayout currentPath={pathname}>{page}</MarketplaceLayout> : page;
 }
 
 export default MarketplaceApp;

@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import GoogleRecaptchaField from "../components/forms/GoogleRecaptchaField";
+import AddressAutocomplete from "../components/public/AddressAutocomplete";
+import type { SelectedLoqateAddress } from "../lib/loqateAddressLookup";
 import { mechanicServiceOptions as serviceOptions } from "../data/mechanicServiceOptions";
 import type {
   MechanicApplicationInput,
@@ -627,6 +629,7 @@ function MechanicApplicationPage() {
   const [formState, setFormState] = useState<MechanicApplicationInput>(
     savedDraft?.formState ?? defaultFormState,
   );
+  const [selectedAddress, setSelectedAddress] = useState<SelectedLoqateAddress | null>(null);
   const [touchedFields, setTouchedFields] = useState<ApplicationTouched>({});
   const [attemptedSteps, setAttemptedSteps] = useState<AttemptedSteps>({});
   const [interactedSteps, setInteractedSteps] = useState<InteractedSteps>({});
@@ -1333,26 +1336,27 @@ function MechanicApplicationPage() {
                   </div>
 
                   <div className="grid gap-5 sm:grid-cols-2">
-                    <label className="block">
+                    <div className="relative" data-address-form-container>
                       <span className="mb-2 block text-sm font-semibold text-slate-900">
                         Postcode
                       </span>
-                      <input
-                        type="text"
+                      <AddressAutocomplete
                         value={formState.postcode}
-                        onChange={(event) =>
-                          updateField("postcode", event.target.value)
-                        }
+                        selectedAddress={selectedAddress}
+                        onValueChange={(value) => updateField("postcode", value)}
+                        onSelectedAddressChange={(address) => {
+                          setSelectedAddress(address);
+                          if (address) updateField("postcode", address.postcode);
+                        }}
                         onBlur={() => handleFieldBlur("postcode")}
-                        className="w-full rounded-2xl border border-slate-300 px-4 py-3 text-sm uppercase text-slate-900 outline-none focus:border-[#1c69d4]"
-                        placeholder="MK1 2AB"
+                        invalid={shouldShowError("postcode", 1)}
                       />
                       {shouldShowError("postcode", 1) ? (
                         <p className="mt-2 public-field-error">
                           {getVisibleFieldError("postcode", 1)}
                         </p>
                       ) : null}
-                    </label>
+                    </div>
 
                     <label className="block">
                       <span className="mb-2 block text-sm font-semibold text-slate-900">

@@ -9,14 +9,17 @@ interface AddressAutocompleteProps {
   selectedAddress: SelectedLoqateAddress | null;
   onValueChange: (value: string) => void;
   onSelectedAddressChange: (address: SelectedLoqateAddress | null) => void;
+  lookupEnabled?: boolean;
+  onFocus?: () => void;
   onRetrievingChange?: (retrieving: boolean) => void;
   onBlur?: () => void;
   invalid?: boolean;
   describedBy?: string;
+  selectedAddressDisplay?: "overlay" | "flow";
 }
 type Result = { postcode: string; state: "idle" | "loading" | "ready" | "empty" | "error"; options: LoqateAddressSuggestion[] };
 
-export default function AddressAutocomplete({ value, selectedAddress, onValueChange, onSelectedAddressChange, onRetrievingChange, onBlur, invalid = false, describedBy }: AddressAutocompleteProps) {
+export default function AddressAutocomplete({ value, selectedAddress, onValueChange, onSelectedAddressChange, onRetrievingChange, lookupEnabled = true, onFocus, onBlur, invalid = false, describedBy, selectedAddressDisplay = "overlay" }: AddressAutocompleteProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -43,7 +46,7 @@ export default function AddressAutocomplete({ value, selectedAddress, onValueCha
   }, []);
 
   useEffect(() => {
-    if (!canonical) return;
+    if (!canonical || !lookupEnabled) return;
     let cancelled = false;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
@@ -56,7 +59,7 @@ export default function AddressAutocomplete({ value, selectedAddress, onValueCha
       });
     }, 350);
     return () => { cancelled = true; window.clearTimeout(timer); controller.abort(); };
-  }, [canonical, retry]);
+  }, [canonical, lookupEnabled, retry]);
 
   useEffect(() => {
     if (!visible) return;
@@ -176,7 +179,7 @@ export default function AddressAutocomplete({ value, selectedAddress, onValueCha
   return <div ref={rootRef} className="min-w-0 space-y-1.5">
     <label htmlFor={id + "-postcode"} className={"relative flex min-h-14 items-center rounded-[1rem] border px-4 text-slate-900 " + (invalid ? "border-rose-300 bg-rose-50/85" : "border-slate-200 bg-slate-50/92")}>
       <MapPin className="absolute left-3 h-4 w-4 text-[#1c69d4]/70" aria-hidden="true" />
-      <input ref={inputRef} id={id + "-postcode"} name="postcode" type="text" role="combobox" aria-label="Postcode" aria-autocomplete="list" aria-expanded={visible} aria-controls={visible && current.state === "ready" ? listId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? listId + "-option-" + activeIndex : undefined} aria-describedby={describedBy || (visible && current.state !== "ready" ? statusId : undefined)} aria-invalid={invalid} required maxLength={32} autoComplete="postal-code" autoCapitalize="characters" placeholder="Enter postcode" className="w-full min-w-0 border-0 bg-transparent pl-7 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0" value={value} onChange={(event) => handleChange(event.target.value)} onFocus={() => { if (canonical && current.state !== "idle" && !selected) setOpen(true); }} onBlur={() => {
+      <input ref={inputRef} id={id + "-postcode"} name="postcode" type="text" role="combobox" aria-label="Postcode" aria-autocomplete="list" aria-expanded={visible} aria-controls={visible && current.state === "ready" ? listId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? listId + "-option-" + activeIndex : undefined} aria-describedby={describedBy || (visible && current.state !== "ready" ? statusId : undefined)} aria-invalid={invalid} required maxLength={32} autoComplete="postal-code" autoCapitalize="characters" placeholder="Enter postcode" className="w-full min-w-0 border-0 bg-transparent pl-7 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0" value={value} onChange={(event) => handleChange(event.target.value)} onFocus={() => { onFocus?.(); if (canonical && current.state !== "idle" && !selected) setOpen(true); }} onBlur={() => {
         if (canonical) onValueChange(canonical);
         onBlur?.();
         window.setTimeout(() => {
@@ -186,7 +189,9 @@ export default function AddressAutocomplete({ value, selectedAddress, onValueCha
         }, 0);
       }} onKeyDown={keyDown} />
     </label>
-    {selected ? <div className="absolute bottom-2 left-1/2 z-10 flex w-[calc(100%-1.5rem)] max-w-3xl -translate-x-1/2 flex-wrap items-center justify-center gap-x-2 text-xs leading-5 text-emerald-800" role="status" aria-live="polite"><Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" /><span className="min-w-0 text-center break-words">{selected.formattedAddress}</span><button type="button" className="min-h-8 shrink-0 rounded-md px-1.5 font-semibold text-[#1557b3] underline underline-offset-2 hover:text-[#0c3f88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1c69d4]" onClick={() => { setOpen(true); setActiveIndex(-1); inputRef.current?.focus(); }}>Change address</button></div> : null}
+    {selected ? <div className={selectedAddressDisplay === "flow"
+      ? "relative z-10 flex w-full min-w-0 items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-900 sm:text-sm"
+      : "absolute bottom-2 left-1/2 z-10 flex w-[calc(100%-1.5rem)] max-w-3xl -translate-x-1/2 flex-wrap items-center justify-center gap-x-2 text-xs leading-5 text-emerald-800"} role="status" aria-live="polite"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" /><span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{selected.formattedAddress}</span><button type="button" className="min-h-8 shrink-0 whitespace-nowrap rounded-md px-1.5 font-semibold text-[#1557b3] underline underline-offset-2 hover:text-[#0c3f88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1c69d4]" onClick={() => { setOpen(true); setActiveIndex(-1); inputRef.current?.focus(); }}>Change address</button></div> : null}
     {dropdown}
   </div>;
 }

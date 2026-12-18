@@ -13,6 +13,7 @@ import HomeFaqSection from "../components/public/HomeFaqSection";
 import MechanicRecruitmentModal from "../components/public/MechanicRecruitmentModal";
 import HeroBookingForm from "../components/public/HeroBookingForm";
 import HeroQuickStartForm from "../components/public/HeroQuickStartForm";
+import AddressAutocomplete from "../components/public/AddressAutocomplete";
 import PublicLink from "../components/public/PublicLink";
 import { homeFaqStructuredData } from "../data/homeFaqs";
 import { serviceCategorySections } from "../data/servicePages";
@@ -23,6 +24,7 @@ import {
   type HomepageQuoteValues,
 } from "../lib/homepageQuoteHandoff";
 import { isValidUkRegistration, normalizeUkRegistration } from "../lib/dvsaMot";
+import type { SelectedLoqateAddress } from "../lib/loqateAddressLookup";
 import { navigateTo } from "../lib/navigation";
 import { usePageMetadata } from "../lib/seo";
 import { formatPostcode, validatePostcode } from "../utils/postcode";
@@ -200,9 +202,14 @@ function QuoteForm({
   const isCta = variant === "cta";
   const [touched, setTouched] = useState({ registration: false, postcode: false });
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [selectedAddress, setSelectedAddress] = useState<SelectedLoqateAddress | null>(null);
+  const [isAddressRetrieving, setIsAddressRetrieving] = useState(false);
+  const [ctaLookupEnabled, setCtaLookupEnabled] = useState(false);
   const registrationError = validateQuoteRegistration(registration);
   const postcodeError = validateQuotePostcode(postcode);
   const isFormValid = !registrationError && !postcodeError;
+  const canonicalPostcode = validatePostcode(postcode) ? formatPostcode(postcode) : "";
+  const currentSelectedAddress = selectedAddress?.postcode === canonicalPostcode ? selectedAddress : null;
   const registrationErrorId = `${fieldIdPrefix}-quote-registration-error`;
   const postcodeErrorId = `${fieldIdPrefix}-quote-postcode-error`;
   const showRegistrationError = Boolean(registrationError) &&
@@ -226,7 +233,7 @@ function QuoteForm({
     createHomepageQuoteHandoff({
       registration: normalizeUkRegistration(registration),
       postcode: canonicalPostcode,
-    });
+    }, currentSelectedAddress);
     navigateTo("/book");
   };
 
@@ -273,8 +280,9 @@ function QuoteForm({
         className={
           isHero
             ? "mt-5 grid gap-3"
-            : "relative z-10 mx-auto mt-8 grid max-w-[22.5rem] gap-4 sm:max-w-[24rem]"
+            : "relative z-10 mx-auto mt-8 grid min-w-0 max-w-[22.5rem] gap-4 sm:max-w-[24rem]"
         }
+        data-address-form-container={isCta ? true : undefined}
       >
         <div className="space-y-2">
           <label
@@ -306,26 +314,22 @@ function QuoteForm({
         </div>
         {isCta ? (
           <div className="space-y-2">
-            <label
-              className={`relative flex min-h-14 items-center rounded-2xl border bg-white px-4 text-slate-900 ${showPostcodeError ? "border-rose-300" : "border-white/12"}`}
-            >
-              <MapPin className="absolute left-3 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                name="postcode"
-                required
-                autoComplete="postal-code"
-                autoCapitalize="characters"
-                placeholder="Enter postcode"
-                aria-label="Postcode"
-                className="w-full border-0 bg-transparent pl-7 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
-                value={postcode}
-                onChange={(event) => onPostcodeChange(event.target.value)}
-                onBlur={handlePostcodeBlur}
-                aria-invalid={showPostcodeError}
-                aria-describedby={showPostcodeError ? postcodeErrorId : undefined}
-              />
-            </label>
+            <AddressAutocomplete
+              value={postcode}
+              selectedAddress={selectedAddress}
+              onValueChange={(value) => {
+                if (isCta) setCtaLookupEnabled(true);
+                onPostcodeChange(value);
+              }}
+              onSelectedAddressChange={setSelectedAddress}
+              selectedAddressDisplay="flow"
+              onRetrievingChange={setIsAddressRetrieving}
+              lookupEnabled={!isCta || ctaLookupEnabled}
+              onFocus={isCta ? () => setCtaLookupEnabled(true) : undefined}
+              onBlur={handlePostcodeBlur}
+              invalid={showPostcodeError}
+              describedBy={showPostcodeError ? postcodeErrorId : undefined}
+            />
             {showPostcodeError ? (
               <p id={postcodeErrorId} className="text-sm text-rose-100" role="alert">
                 {postcodeError}
@@ -337,6 +341,7 @@ function QuoteForm({
 
       <button
         type="submit"
+        disabled={isCta && isAddressRetrieving}
         className={
           isHero
             ? "mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 text-base font-semibold text-white transition hover:bg-orange-600"
@@ -379,16 +384,23 @@ function HomePage() {
     structuredData: homeFaqStructuredData,
   });
 
-  const [quoteValues, setQuoteValues] = useState<HomepageQuoteValues>(() =>
+  const [heroQuoteValues, setHeroQuoteValues] = useState<HomepageQuoteValues>(() =>
     readHomepageQuoteDraft(),
   );
-  const updateQuoteValue = <K extends keyof HomepageQuoteValues>(
+  const [ctaQuoteValues, setCtaQuoteValues] = useState<HomepageQuoteValues>(() =>
+    readHomepageQuoteDraft(),
+  );
+  const updateHeroQuoteValue = <K extends keyof HomepageQuoteValues>(
     field: K,
     value: HomepageQuoteValues[K],
   ) => {
-    const nextValues = { ...quoteValues, [field]: value };
-    setQuoteValues(nextValues);
-    saveHomepageQuoteDraft(nextValues);
+    setHeroQuoteValues((current) => ({ ...current, [field]: value }));
+  };
+  const updateCtaQuoteValue = <K extends keyof HomepageQuoteValues>(
+    field: K,
+    value: HomepageQuoteValues[K],
+  ) => {
+    setCtaQuoteValues((current) => ({ ...current, [field]: value }));
   };
   const [expandedServiceCategories, setExpandedServiceCategories] = useState<
     string[]
@@ -434,10 +446,10 @@ function HomePage() {
                 </div>
                 <div className={showOriginalHeroBookingForm ? "hidden" : "block"}>
                   <HeroQuickStartForm
-                    registration={quoteValues.registration}
-                    postcode={quoteValues.postcode}
-                    onRegistrationChange={(value) => updateQuoteValue("registration", value)}
-                    onPostcodeChange={(value) => updateQuoteValue("postcode", value)}
+                    registration={heroQuoteValues.registration}
+                    postcode={heroQuoteValues.postcode}
+                    onRegistrationChange={(value) => updateHeroQuoteValue("registration", value)}
+                    onPostcodeChange={(value) => updateHeroQuoteValue("postcode", value)}
                   />
                 </div>
               </div>
@@ -792,10 +804,10 @@ function HomePage() {
             <div className="mx-auto max-w-[35rem] sm:max-w-[38rem]">
               <QuoteForm
                 variant="cta"
-                registration={quoteValues.registration}
-                postcode={quoteValues.postcode}
-                onRegistrationChange={(value) => updateQuoteValue("registration", value)}
-                onPostcodeChange={(value) => updateQuoteValue("postcode", value)}
+                registration={ctaQuoteValues.registration}
+                postcode={ctaQuoteValues.postcode}
+                onRegistrationChange={(value) => updateCtaQuoteValue("registration", value)}
+                onPostcodeChange={(value) => updateCtaQuoteValue("postcode", value)}
               />
             </div>
           </div>

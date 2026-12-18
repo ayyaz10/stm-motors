@@ -79,6 +79,11 @@ const normalizeRegistration = (value: string) =>
 
 const normalizePostcode = (value: string) => formatPostcode(value);
 
+const getDvsaManufacturingYear = (vehicle: DvsaVehicle) => {
+  const suggestion = getDvsaYearSuggestion(vehicle);
+  return suggestion?.basis === "manufacture" ? suggestion.year : "";
+};
+
 const todayDateKey = () => {
   const date = new Date();
   const year = date.getFullYear();
@@ -231,9 +236,9 @@ function CarSelectionPage() {
             : plateLookupVehicle.engineSizeCc
               ? `${plateLookupVehicle.engineSizeCc} cc`
               : sameVehicle ? previous.engine : "",
-          // MOT history does not reliably supply model year. Preserve a
-          // customer's prior choice only when it belongs to this same model.
-          year: sameVehicle ? previous.year : "",
+          // Use only DVSA's manufacture date for the existing year field;
+          // first-use/registration dates are not manufacturing years.
+          year: getDvsaManufacturingYear(plateLookupVehicle) || (sameVehicle ? previous.year : ""),
           postcode: formPlateData.postcode || previous.postcode,
         };
       });
@@ -273,6 +278,7 @@ function CarSelectionPage() {
             engine: plateLookupVehicle.fuelType && isPureElectricFuel(plateLookupVehicle.fuelType)
               ? ""
               : plateLookupVehicle.engineSizeCc ? `${plateLookupVehicle.engineSizeCc} cc` : "",
+            year: getDvsaManufacturingYear(plateLookupVehicle),
             postcode: formPlateData.postcode,
           }
       : formDetailsData;
