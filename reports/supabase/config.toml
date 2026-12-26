@@ -1,0 +1,2 @@
+[functions.report-draft-ingest]
+verify_jwt = false

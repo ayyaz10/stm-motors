@@ -1,0 +1,7 @@
+# Reporting project credentials and local Supabase CLI state
+/.env.local
+/secrets/
+/supabase/.temp/
+
+# Local production build output
+/dist/
