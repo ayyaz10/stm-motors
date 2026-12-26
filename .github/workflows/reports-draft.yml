@@ -41,7 +41,7 @@ on:
           - next
           - waiting
       completed_at:
-        description: Completion date (YYYY-MM-DD; completed items only)
+        description: 2026-12-26
         required: false
         type: string
       source_reference:
