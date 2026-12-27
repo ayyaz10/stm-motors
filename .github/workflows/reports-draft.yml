@@ -41,7 +41,7 @@ on:
           - next
           - waiting
       completed_at:
-        description: 2026-12-26
+        description: Completion date (YYYY-MM-DD; completed items only)
         required: false
         type: string
       source_reference:
@@ -94,6 +94,6 @@ jobs:
           curl --silent --show-error --fail-with-body \
             --request POST \
             --header 'Content-Type: application/json' \
-            --header "Authorization: Bearer $INGEST_SECRET" \
+            --header "x-reports-ingest-secret: $INGEST_SECRET" \
             --data "$body" \
             "$INGEST_URL"
