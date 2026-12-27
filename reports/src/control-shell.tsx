@@ -1,0 +1,74 @@
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { BarChart3, CircleHelp, Flag, LayoutDashboard, LogOut, Menu, MonitorPlay, Settings2, X } from 'lucide-react'
+
+export type ReportToast = { id: number; message: string; kind: 'success' | 'error' | 'info' }
+
+export function UpdateStateLabels({ workStatus, publicationState, workStatusKey, publicationStateKey }: { workStatus: string; publicationState: string; workStatusKey: string; publicationStateKey: string }) {
+  return <span className="update-state-pair"><span className={`work-status ${workStatusKey}`}>{workStatus}</span><span aria-hidden="true">·</span><span className={`publication-state ${publicationStateKey}`}>{publicationState}</span></span>
+}
+
+const navigation = [
+  { label: 'Overview / Reporting', href: '/control', icon: LayoutDashboard, section: '' },
+  { label: 'Updates', href: '/control#updates', icon: BarChart3, section: 'updates' },
+  { label: 'Preview', href: '/control/preview', icon: MonitorPlay, section: '' },
+  { label: 'Milestones', href: '/control#milestones', icon: Flag, section: 'milestones' },
+  { label: 'Waiting / Blockers', href: '/control#waiting', icon: CircleHelp, section: 'waiting' },
+  { label: 'Settings', href: '/control#settings', icon: Settings2, section: 'settings' },
+]
+
+export function ControlShell({ path, navigate, signOut, dirty, accent, children }: {
+  path: string
+  navigate: (href: string) => void
+  signOut: () => void
+  dirty: boolean
+  accent: string
+  children: ReactNode
+}) {
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const activeSection = path.includes('#') ? path.split('#')[1] : ''
+  const activePath = path.split('#')[0]
+  const link = (href: string, label: string, icon: typeof LayoutDashboard, section = '') => {
+    const Icon = icon
+    const selected = section ? activeSection === section || (section === 'updates' && activePath === '/control/updates') : activePath === href
+    return <a key={label} href={href} className={selected ? 'control-nav-link active' : 'control-nav-link'} aria-current={selected ? 'page' : undefined} onClick={event => { event.preventDefault(); setMobileOpen(false); navigate(href) }}><Icon size={17}/><span>{label}</span></a>
+  }
+
+  return <div className="control-app-shell" style={{ '--accent': accent } as CSSProperties}>
+    <button className="mobile-menu-button" type="button" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)}>{mobileOpen ? <X size={20}/> : <Menu size={20}/>}</button>
+    {mobileOpen && <button className="sidebar-scrim" aria-label="Close navigation overlay" onClick={() => setMobileOpen(false)}/>}
+    <aside className={`control-sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Reports navigation">
+      <a className="sidebar-brand" href="/control" onClick={event => { event.preventDefault(); setMobileOpen(false); navigate('/control') }}><span className="brand-mark">S</span><span><b>STM Motors</b><small>DEV REPORT</small></span></a>
+      <div className="sidebar-caption">WORKSPACE</div>
+      <nav aria-label="Reports navigation">{navigation.map(item => link(item.href, item.label, item.icon, item.section))}</nav>
+      <div className="sidebar-bottom">
+        {dirty && <span className="sidebar-unsaved" role="status">Unsaved settings changes</span>}
+        <button className="control-nav-link signout-link" type="button" onClick={signOut}><LogOut size={17}/><span>Sign out</span></button>
+      </div>
+    </aside>
+    <div className="control-workspace">
+      <header className="control-header">
+        <div className="header-context"><span className="header-context-title">STM Motors Dev Report</span><span className="header-context-subtitle">Private owner workspace</span></div>
+        {dirty && <span className="unsaved-pill">Unsaved changes</span>}
+        <div className="control-head-right">
+          <button className="outline small" onClick={() => navigate('/control/preview')}><MonitorPlay size={14}/> Preview</button>
+          <button className="outline small" onClick={() => navigate('/')}><span>Published report</span></button>
+        </div>
+      </header>
+      {children}
+    </div>
+  </div>
+}
+
+export function ToastViewport({ toasts, dismiss }: { toasts: ReportToast[]; dismiss: (id: number) => void }) {
+  useEffect(() => {
+    const timers = toasts.map(toast => window.setTimeout(() => dismiss(toast.id), 4500))
+    return () => timers.forEach(window.clearTimeout)
+  }, [toasts, dismiss])
+  return <div className="toast-viewport" aria-live="polite" aria-label="Notifications">
+    {toasts.map(toast => <div className={`report-toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'} key={toast.id}>
+      <span className="toast-mark" aria-hidden="true">{toast.kind === 'success' ? '✓' : toast.kind === 'error' ? '!' : 'i'}</span>
+      <span>{toast.message}</span>
+      <button type="button" aria-label={`Dismiss notification: ${toast.message}`} onClick={() => dismiss(toast.id)}>×</button>
+    </div>)}
+  </div>
+}
