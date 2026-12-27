@@ -11,6 +11,8 @@ export type PublishedItem = {
   created_at: string | null
   completed_at: string | null
   published_at: string | null
+  display_date: string | null
+  display_time: string | null
 }
 
 export type PublishedRow = Omit<PublishedItem, 'id' | 'title' | 'summary' | 'why_it_matters' | 'category' | 'status' | 'featured' | 'priority' | 'display_order' | 'created_at' | 'completed_at' | 'published_at'> & {
@@ -26,6 +28,8 @@ export type PublishedRow = Omit<PublishedItem, 'id' | 'title' | 'summary' | 'why
   created_at: string | null
   completed_at: string | null
   published_at: string | null
+  display_date: string | null
+  display_time: string | null
 }
 
 export function mapPublishedRows(rows: PublishedRow[]): PublishedItem[] {
@@ -43,7 +47,22 @@ export function mapPublishedRows(rows: PublishedRow[]): PublishedItem[] {
       created_at: row.created_at,
       completed_at: row.completed_at,
       published_at: row.published_at,
+      display_date: row.display_date,
+      display_time: row.display_time,
     }))
+}
+
+export function formatPublicTimestamp(date: string | null, time: string | null): string {
+  const parts: string[] = []
+  if (date) {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00`) : new Date(date)
+    if (!Number.isNaN(day.getTime())) parts.push(day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))
+  }
+  if (time) {
+    const match = time.match(/^(\d{2}:\d{2})/)
+    if (match) parts.push(match[1])
+  }
+  return parts.join(' · ')
 }
 
 export function calculateProgress(mode: 'automatic' | 'manual', manualValue: number | null, items: PublishedItem[]): number {

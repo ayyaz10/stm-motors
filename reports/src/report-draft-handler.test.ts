@@ -9,19 +9,71 @@ const validInput = (): Record<string, unknown> => ({
   source_repository: 'ayyaz10/stm-motors', source_reference: 'PR #42',
 })
 
-function request(body: unknown, token = 'shared-secret') {
+function request(body: unknown, secret: string | null = 'shared-secret') {
+  const headers = new Headers({ 'content-type': 'application/json' })
+  if (secret !== null) headers.set('x-reports-ingest-secret', secret)
   return new Request('https://reports.example.test/ingest', {
-    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers, body: JSON.stringify(body),
   })
 }
 
 describe('report draft ingestion', () => {
-  test('requires the server-to-server credential before parsing a request', async () => {
+  test('accepts the exact dedicated ingest header secret', async () => {
+    const ingest = jest.fn(async () => 'created' as const)
+    const handler = createReportDraftHandler({ ingestSecret: 'shared-secret', allowedRepository: 'ayyaz10/stm-motors', ingest })
+    const response = await handler(request(validInput()))
+    expect(response.status).toBe(201)
+    expect(ingest).toHaveBeenCalledTimes(1)
+  })
+
+  test('rejects a wrong secret before parsing a request', async () => {
     const ingest = jest.fn()
     const handler = createReportDraftHandler({ ingestSecret: 'shared-secret', allowedRepository: 'ayyaz10/stm-motors', ingest })
     const response = await handler(request(validInput(), 'wrong'))
     expect(response.status).toBe(401)
     expect(ingest).not.toHaveBeenCalled()
+  })
+
+  test('rejects a missing secret before parsing a request', async () => {
+    const ingest = jest.fn()
+    const handler = createReportDraftHandler({ ingestSecret: '', allowedRepository: 'ayyaz10/stm-motors', ingest })
+    const response = await handler(request(validInput()))
+    expect(response.status).toBe(401)
+    expect(ingest).not.toHaveBeenCalled()
+  })
+
+  test('keeps public anonymous requests denied when no custom header is sent', async () => {
+    const ingest = jest.fn()
+    const handler = createReportDraftHandler({ ingestSecret: 'shared-secret', allowedRepository: 'ayyaz10/stm-motors', ingest })
+    const response = await handler(request(validInput(), null))
+    expect(response.status).toBe(401)
+    expect(ingest).not.toHaveBeenCalled()
+  })
+
+  test('returns 503 when the allowed source repository is not configured', async () => {
+    const ingest = jest.fn()
+    const handler = createReportDraftHandler({ ingestSecret: 'shared-secret', allowedRepository: '', ingest })
+    const response = await handler(request(validInput()))
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: 'Ingest is not configured' })
+    expect(ingest).not.toHaveBeenCalled()
+  })
+
+  test('does not log an incoming secret', async () => {
+    const secret = 'do-not-log-this-secret'
+    const logSpies = [
+      jest.spyOn(console, 'log').mockImplementation(() => {}),
+      jest.spyOn(console, 'info').mockImplementation(() => {}),
+      jest.spyOn(console, 'warn').mockImplementation(() => {}),
+      jest.spyOn(console, 'error').mockImplementation(() => {}),
+    ]
+    try {
+      const handler = createReportDraftHandler({ ingestSecret: 'shared-secret', allowedRepository: 'ayyaz10/stm-motors', ingest: jest.fn() })
+      await handler(request(validInput(), secret))
+      for (const spy of logSpies) expect(spy).not.toHaveBeenCalled()
+    } finally {
+      for (const spy of logSpies) spy.mockRestore()
+    }
   })
 
   test('rejects unexpected fields, unsupported statuses and technical management wording', async () => {

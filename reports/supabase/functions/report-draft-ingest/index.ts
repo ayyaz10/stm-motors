@@ -3,7 +3,7 @@ import { createReportDraftHandler } from './handler.ts'
 
 const url = Deno.env.get('SUPABASE_URL') ?? ''
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-const ingestSecret = Deno.env.get('REPORTS_INGEST_SECRET') ?? ''
+const ingestSecret = Deno.env.get('STM_REPORTS_INGEST_SECRET') ?? ''
 const allowedRepository = Deno.env.get('REPORTS_ALLOWED_SOURCE_REPOSITORY') ?? ''
 
 const db = createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } })

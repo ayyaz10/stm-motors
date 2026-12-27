@@ -44,7 +44,7 @@ export function createReportDraftHandler(options: {
 }) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== 'POST') return Response.json({ error: 'Method not allowed' }, { status: 405, headers: { Allow: 'POST' } })
-    if (!options.ingestSecret || request.headers.get('authorization') !== `Bearer ${options.ingestSecret}`) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!options.ingestSecret || request.headers.get('x-reports-ingest-secret') !== options.ingestSecret) return Response.json({ error: 'Unauthorized' }, { status: 401 })
     if (!options.allowedRepository) return Response.json({ error: 'Ingest is not configured' }, { status: 503 })
     if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return Response.json({ error: 'Expected JSON' }, { status: 415 })
     const declaredLength = Number(request.headers.get('content-length') ?? 0)
