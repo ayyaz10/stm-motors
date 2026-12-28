@@ -1,4 +1,4 @@
-import { calculateProgress, formatPublicTimestamp, mapPublishedRows, type PublishedRow } from './report-model'
+import { calculateProgress, expandPublicItems, formatPublicTimestamp, groupCompletedHistoryByPeriod, hasPublicWaitingContent, limitPublicItems, mapPublishedRows, publicReportLimits, selectPublicSectionItems, selectRecentPublicItems, selectTimelineItems, type PublishedItem, type PublishedRow } from './report-model'
 
 const row = (overrides: Partial<PublishedRow> = {}): PublishedRow => ({
   id: 'one', title: 'Approved work', summary: 'Clear summary', why_it_matters: null, category: null,
@@ -38,5 +38,38 @@ describe('published report projection', () => {
     expect(item.display_time).toBeNull()
     expect(formatPublicTimestamp(item.display_date, item.display_time)).toBe('')
     expect(item).not.toHaveProperty('internal_notes')
+  })
+
+  test('public section limits stay compact and explicit highlights lead each status group', () => {
+    const items: PublishedItem[] = [
+      ...Array.from({ length: 7 }, (_, index) => mapPublishedRows([row({ id: `done-${index}`, title: `Done ${index}`, status: 'completed', published_at: `2026-12-${String(index + 1).padStart(2, '0')}T10:00:00Z`, featured: index === 0 })])[0]),
+      ...Array.from({ length: 7 }, (_, index) => mapPublishedRows([row({ id: `active-${index}`, title: `Active ${index}`, status: 'in_progress', published_at: `2026-12-${String(index + 1).padStart(2, '0')}T11:00:00Z` })])[0]),
+      ...Array.from({ length: 5 }, (_, index) => mapPublishedRows([row({ id: `next-${index}`, title: `Next ${index}`, status: 'next', published_at: `2026-12-${String(index + 1).padStart(2, '0')}T12:00:00Z` })])[0]),
+    ]
+    expect(selectPublicSectionItems(items, 'completed', publicReportLimits.completed)).toHaveLength(4)
+    expect(selectPublicSectionItems(items, 'completed', publicReportLimits.completed)[0].id).toBe('done-0')
+    expect(selectPublicSectionItems(items, 'in_progress', publicReportLimits.inProgress)).toHaveLength(5)
+    expect(selectPublicSectionItems(items, 'next', publicReportLimits.next)).toHaveLength(3)
+    expect(selectRecentPublicItems(items)).toHaveLength(5)
+    expect(selectRecentPublicItems(items)[0].id).toBe('done-0')
+    expect(selectTimelineItems(items)).toHaveLength(5)
+    expect(selectTimelineItems(items)[0].id).toBe('active-6')
+    expect(limitPublicItems([1, 2, 3, 4, 5], publicReportLimits.milestones)).toEqual([1, 2, 3, 4])
+    expect(selectPublicSectionItems(items, 'waiting', publicReportLimits.waiting)).toEqual([])
+    expect(hasPublicWaitingContent([], [])).toBe(false)
+    expect(hasPublicWaitingContent([items[0]], [])).toBe(true)
+    expect(hasPublicWaitingContent([], [{ id: 'approved-blocker' }])).toBe(true)
+  })
+
+  test('completed work expands and collapses, with older dated history grouped by its visible period', () => {
+    const items = Array.from({ length: 10 }, (_, index) => mapPublishedRows([row({
+      id: `history-${index}`, title: `History ${index}`, status: 'completed', featured: index < 4,
+      published_at: `2026-12-${String(10 - index).padStart(2, '0')}T10:00:00Z`,
+      display_date: index < 8 ? `2026-${index < 4 ? '12' : '11'}-${String(10 - index).padStart(2, '0')}` : null,
+    })])[0])
+    expect(expandPublicItems(items, publicReportLimits.completed, false)).toHaveLength(4)
+    expect(expandPublicItems(items, publicReportLimits.completed, true)).toHaveLength(10)
+    const older = expandPublicItems(items, publicReportLimits.completed, true).slice(publicReportLimits.completed)
+    expect(groupCompletedHistoryByPeriod(older).map(group => group.period)).toEqual(['November 2026', 'Date not shown'])
   })
 })
