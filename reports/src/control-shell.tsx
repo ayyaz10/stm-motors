@@ -1,10 +1,23 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { BarChart3, CircleHelp, Flag, LayoutDashboard, LogOut, Menu, MonitorPlay, Settings2, X } from 'lucide-react'
+import { canApplyUpdateAction, eligibleActionCounts, workflowActionLabel, workflowActions, type EditableUpdate, type UpdateAction } from './control-model'
 
 export type ReportToast = { id: number; message: string; kind: 'success' | 'error' | 'info' }
 
 export function UpdateStateLabels({ workStatus, publicationState, workStatusKey, publicationStateKey }: { workStatus: string; publicationState: string; workStatusKey: string; publicationStateKey: string }) {
   return <span className="update-state-pair"><span className={`work-status ${workStatusKey}`}>{workStatus}</span><span aria-hidden="true">·</span><span className={`publication-state ${publicationStateKey}`}>{publicationState}</span></span>
+}
+
+export function RowWorkflowActions({ update, onAction }: { update: EditableUpdate; onAction: (action: UpdateAction) => void }) {
+  return <>{workflowActions.filter(action => canApplyUpdateAction(update, action)).map(action => <button key={action} className={`text-action ${action === 'archive' ? 'danger' : ''}`} type="button" title={workflowActionLabel(action)} aria-label={`${workflowActionLabel(action)} ${update.title}`} onClick={() => onAction(action)}>{workflowActionLabel(action)}</button>)}</>
+}
+
+export function BulkWorkflowActions({ updates, disabled, onAction }: { updates: EditableUpdate[]; disabled: boolean; onAction: (action: UpdateAction) => void }) {
+  return <>{eligibleActionCounts(updates).map(({ action, count }) => {
+    const skipped = updates.length - count
+    const explanation = `${workflowActionLabel(action)} ${count} eligible update${count === 1 ? '' : 's'}${skipped ? `; ${skipped} selected update${skipped === 1 ? ' is' : 's are'} not ready and will stay unchanged` : ''}`
+    return <button key={action} className={`text-action ${action === 'archive' ? 'danger' : ''}`} type="button" disabled={disabled} aria-label={explanation} title={explanation} onClick={() => onAction(action)}>{workflowActionLabel(action)} ({count})</button>
+  })}{updates.length > 0 && <span className="bulk-action-note">Each action changes eligible updates only.</span>}</>
 }
 
 const navigation = [

@@ -1,6 +1,6 @@
 export type WorkflowState = 'draft' | 'pending_approval' | 'approved' | 'published' | 'archived'
 export type ReportStatus = 'completed' | 'in_progress' | 'next' | 'waiting'
-export type UpdateAction = 'approve' | 'return' | 'archive' | 'publish' | 'unpublish'
+export type UpdateAction = 'submit' | 'approve' | 'return' | 'publish' | 'unpublish' | 'archive'
 export type DateTimeVisibility = 'inherit' | 'show' | 'hide'
 export type UpdateSource = 'historical' | 'automated' | 'manual' | 'test'
 export type UpdateSourceFilter = 'all' | UpdateSource | 'unclassified'
@@ -35,13 +35,68 @@ export type EditableUpdate = {
 }
 
 export function canApplyUpdateAction(update: EditableUpdate, action: UpdateAction): boolean {
+  if (update.source_type === 'test') return false
   switch (action) {
+    case 'submit': return update.workflow_state === 'draft'
     case 'approve': return update.workflow_state === 'pending_approval'
     case 'return': return update.workflow_state === 'pending_approval' || update.workflow_state === 'approved'
-    case 'archive': return update.workflow_state !== 'archived' && update.source_type !== 'test'
-    case 'publish': return update.workflow_state === 'approved' && update.visibility === 'management' && update.source_type !== 'test'
+    case 'archive': return update.workflow_state !== 'archived'
+    case 'publish': return update.workflow_state === 'approved' && update.visibility === 'management'
     case 'unpublish': return update.workflow_state === 'published'
   }
+}
+
+export const workflowActions: UpdateAction[] = ['submit', 'approve', 'return', 'publish', 'unpublish', 'archive']
+
+export function workflowActionLabel(action: UpdateAction): string {
+  switch (action) {
+    case 'submit': return 'Submit for approval'
+    case 'approve': return 'Approve'
+    case 'return': return 'Return for editing'
+    case 'publish': return 'Publish'
+    case 'unpublish': return 'Unpublish'
+    case 'archive': return 'Archive'
+  }
+}
+
+export function workflowActionResultLabel(action: UpdateAction): string {
+  switch (action) {
+    case 'submit': return 'submitted for approval'
+    case 'approve': return 'approved'
+    case 'return': return 'returned for editing'
+    case 'publish': return 'published'
+    case 'unpublish': return 'unpublished'
+    case 'archive': return 'archived'
+  }
+}
+
+export function workflowConfirmationMessage(action: UpdateAction, count: number, skipped = 0): string {
+  const noun = count === 1 ? 'update' : 'updates'
+  const phrase = action === 'submit'
+    ? `Submit ${count} selected ${noun} for approval?`
+    : action === 'return'
+      ? `Return ${count} selected ${noun} for editing?`
+      : `${workflowActionLabel(action)} ${count} selected ${noun}?`
+  return skipped > 0
+    ? `${phrase}\n\n${skipped} selected ${skipped === 1 ? 'update is' : 'updates are'} not ready for this action and will remain unchanged.`
+    : phrase
+}
+
+export function workflowTargetState(action: UpdateAction): WorkflowState {
+  switch (action) {
+    case 'submit': return 'pending_approval'
+    case 'approve': return 'approved'
+    case 'return': return 'draft'
+    case 'publish': return 'published'
+    case 'unpublish': return 'draft'
+    case 'archive': return 'archived'
+  }
+}
+
+export function eligibleActionCounts(updates: EditableUpdate[]): { action: UpdateAction; count: number }[] {
+  return workflowActions
+    .map(action => ({ action, count: eligibleUpdates(updates, action).length }))
+    .filter(item => item.count > 0)
 }
 
 export function eligibleUpdates(updates: EditableUpdate[], action: UpdateAction): EditableUpdate[] {
@@ -62,6 +117,11 @@ export function selectVisibleUpdates(selected: Set<string>, visibleIds: string[]
     else next.delete(id)
   }
   return next
+}
+
+export function removeSelectedUpdates(selected: Set<string>, changedIds: string[]): Set<string> {
+  const changed = new Set(changedIds)
+  return new Set([...selected].filter(id => !changed.has(id)))
 }
 
 export function filterUpdatesBySource(updates: EditableUpdate[], source: UpdateSourceFilter): EditableUpdate[] {

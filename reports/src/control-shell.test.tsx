@@ -1,5 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { ControlShell, ToastViewport, UpdateStateLabels, type ReportToast } from './control-shell'
+import { BulkWorkflowActions, ControlShell, RowWorkflowActions, ToastViewport, UpdateStateLabels, type ReportToast } from './control-shell'
+import type { EditableUpdate } from './control-model'
+
+const workflowUpdate = (id: string, workflow_state: EditableUpdate['workflow_state'], source_type: EditableUpdate['source_type'] = 'manual'): EditableUpdate => ({
+  id, title: `Update ${id}`, summary: 'Summary', why_it_matters: '', internal_notes: '', category: 'Platform Improvements', status: 'in_progress', workflow_state,
+  visibility: 'management', featured: false, display_order: 1, created_at: '2026-12-27T10:00:00Z', completed_at: null, completed_time: null,
+  published_at: null, date_visibility: 'inherit', time_visibility: 'inherit', source_type,
+})
 
 describe('Reports owner dashboard shell', () => {
   test('shows the labelled dashboard navigation and reports brand', () => {
@@ -41,6 +48,40 @@ describe('Reports owner dashboard shell', () => {
 
     expect(screen.getByText('Completed')).toHaveClass('work-status', 'completed')
     expect(screen.getByText('Pending approval')).toHaveClass('publication-state', 'pending_approval')
+  })
+
+  test('row actions use exact workflow labels and accessible tooltips', () => {
+    const onAction = jest.fn()
+    render(<RowWorkflowActions update={workflowUpdate('draft', 'draft')} onAction={onAction}/> )
+
+    const submit = screen.getByRole('button', { name: 'Submit for approval Update draft' })
+    expect(submit).toHaveTextContent('Submit for approval')
+    expect(submit).toHaveAttribute('title', 'Submit for approval')
+    expect(screen.getByRole('button', { name: 'Archive Update draft' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Approve Update draft' })).not.toBeInTheDocument()
+  })
+
+  test('mixed selection shows every eligible bulk workflow action with accurate counts', () => {
+    const onAction = jest.fn()
+    render(<BulkWorkflowActions updates={[
+      workflowUpdate('draft', 'draft'), workflowUpdate('pending', 'pending_approval'), workflowUpdate('approved', 'approved'),
+      workflowUpdate('published', 'published'), workflowUpdate('archived', 'archived'), workflowUpdate('test', 'draft', 'test'),
+    ]} disabled={false} onAction={onAction}/> )
+
+    expect(screen.getByText('Submit for approval (1)')).toBeInTheDocument()
+    expect(screen.getByText('Approve (1)')).toBeInTheDocument()
+    expect(screen.getByText('Return for editing (2)')).toBeInTheDocument()
+    expect(screen.getByText('Publish (1)')).toBeInTheDocument()
+    expect(screen.getByText('Unpublish (1)')).toBeInTheDocument()
+    expect(screen.getByText('Archive (4)')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Publish 1 eligible update; 5 selected updates are not ready/ })).toHaveAttribute('title', expect.stringContaining('5 selected updates'))
+    expect(screen.getByText('Each action changes eligible updates only.')).toBeInTheDocument()
+  })
+
+  test('Test rows do not receive standard publication actions', () => {
+    render(<RowWorkflowActions update={workflowUpdate('test', 'approved', 'test')} onAction={jest.fn()}/> )
+    expect(screen.queryByRole('button', { name: /Publish/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Archive/ })).not.toBeInTheDocument()
   })
 })
 

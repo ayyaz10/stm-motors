@@ -1,4 +1,4 @@
-import { buildUpdateSavePayload, buildVisibilityBulkPatch, canApplyUpdateAction, controlScreen, eligibleTestArchive, eligibleTestDeletion, eligibleUpdates, filterUpdatesBySource, isOnlyVisibilityChange, ownerUpdateTimestamps, resolvesVisible, selectVisibleUpdates, testDeletionConfirmation, toggleUpdateSelection, updateSourceLabel, type EditableUpdate } from './control-model'
+import { buildUpdateSavePayload, buildVisibilityBulkPatch, canApplyUpdateAction, controlScreen, eligibleActionCounts, eligibleTestArchive, eligibleTestDeletion, eligibleUpdates, filterUpdatesBySource, isOnlyVisibilityChange, ownerUpdateTimestamps, removeSelectedUpdates, resolvesVisible, selectVisibleUpdates, testDeletionConfirmation, toggleUpdateSelection, updateSourceLabel, workflowActionLabel, workflowActions, workflowConfirmationMessage, workflowTargetState, type EditableUpdate } from './control-model'
 import { mapPublishedRows } from './report-model'
 
 const update = (id: string, overrides: Partial<EditableUpdate> = {}): EditableUpdate => ({
@@ -14,6 +14,49 @@ describe('control update selection and actions', () => {
     expect([...selected]).toEqual(['one', 'two'])
     expect([...selectVisibleUpdates(selected, ['one', 'two', 'three'], true)]).toEqual(['one', 'two', 'three'])
     expect([...selectVisibleUpdates(selected, ['one', 'two', 'three'], false)]).toEqual([])
+  })
+
+  test('uses one exact workflow model for row actions and transitions', () => {
+    const cases: [EditableUpdate, string[], string[]][] = [
+      [update('draft'), ['submit', 'archive'], ['pending_approval', 'archived']],
+      [update('pending', { workflow_state: 'pending_approval' }), ['approve', 'return', 'archive'], ['approved', 'draft', 'archived']],
+      [update('approved', { workflow_state: 'approved' }), ['return', 'publish', 'archive'], ['draft', 'published', 'archived']],
+      [update('published', { workflow_state: 'published' }), ['unpublish', 'archive'], ['draft', 'archived']],
+      [update('archived', { workflow_state: 'archived' }), [], []],
+    ]
+    for (const [item, expectedActions, expectedTargets] of cases) {
+      const actions = workflowActions.filter(action => canApplyUpdateAction(item, action))
+      expect(actions).toEqual(expectedActions)
+      expect(actions.map(workflowTargetState)).toEqual(expectedTargets)
+    }
+    expect(workflowActionLabel('submit')).toBe('Submit for approval')
+    expect(workflowActionLabel('return')).toBe('Return for editing')
+    expect(workflowTargetState('unpublish')).toBe('draft')
+  })
+
+  test('mixed-state bulk actions include every eligible transition and affect only eligible rows', () => {
+    const selected = [
+      update('draft-one'), update('draft-two'),
+      update('pending', { workflow_state: 'pending_approval' }),
+      update('approved-a', { workflow_state: 'approved' }), update('approved-b', { workflow_state: 'approved' }),
+      update('published', { workflow_state: 'published' }),
+      update('archived', { workflow_state: 'archived' }),
+      update('test', { source_type: 'test' }),
+    ]
+    expect(eligibleActionCounts(selected)).toEqual([
+      { action: 'submit', count: 2 }, { action: 'approve', count: 1 }, { action: 'return', count: 3 },
+      { action: 'publish', count: 2 }, { action: 'unpublish', count: 1 }, { action: 'archive', count: 6 },
+    ])
+    expect(eligibleUpdates(selected, 'submit').map(item => item.id)).toEqual(['draft-one', 'draft-two'])
+    expect(eligibleUpdates(selected, 'approve').map(item => item.id)).toEqual(['pending'])
+    expect(eligibleUpdates(selected, 'publish').map(item => item.id)).toEqual(['approved-a', 'approved-b'])
+    expect(eligibleUpdates(selected, 'unpublish').map(item => item.id)).toEqual(['published'])
+    expect(eligibleUpdates(selected, 'archive').map(item => item.id)).toEqual(['draft-one', 'draft-two', 'pending', 'approved-a', 'approved-b', 'published'])
+    expect(workflowConfirmationMessage('publish', 2, 6)).toBe('Publish 2 selected updates?\n\n6 selected updates are not ready for this action and will remain unchanged.')
+  })
+
+  test('removes only changed rows from selection after a partial bulk action', () => {
+    expect(removeSelectedUpdates(new Set(['draft', 'pending', 'published']), ['draft', 'pending'])).toEqual(new Set(['published']))
   })
 
   test('approves only pending approval updates in a mixed selection', () => {
