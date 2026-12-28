@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { BarChart3, CircleHelp, Flag, LayoutDashboard, LogOut, Menu, MonitorPlay, Settings2, X } from 'lucide-react'
 import { canApplyUpdateAction, eligibleActionCounts, workflowActionLabel, workflowActions, type EditableUpdate, type UpdateAction } from './control-model'
+import { readableForeground } from './accent-contrast'
 
 export type ReportToast = { id: number; message: string; kind: 'success' | 'error' | 'info' }
 
@@ -46,8 +47,8 @@ export function ControlShell({ path, navigate, signOut, dirty, accent, children 
     return <a key={label} href={href} className={selected ? 'control-nav-link active' : 'control-nav-link'} aria-current={selected ? 'page' : undefined} onClick={event => { event.preventDefault(); setMobileOpen(false); navigate(href) }}><Icon size={17}/><span>{label}</span></a>
   }
 
-  return <div className="control-app-shell" style={{ '--accent': accent } as CSSProperties}>
-    <button className="mobile-menu-button" type="button" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)}>{mobileOpen ? <X size={20}/> : <Menu size={20}/>}</button>
+  return <div className="control-app-shell" style={{ '--accent': accent, '--accent-ink': readableForeground(accent) } as CSSProperties}>
+    <button className="mobile-menu-button" type="button" title={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen} onClick={() => setMobileOpen(value => !value)}>{mobileOpen ? <X size={20} aria-hidden="true"/> : <Menu size={20} aria-hidden="true"/>}</button>
     {mobileOpen && <button className="sidebar-scrim" aria-label="Close navigation overlay" onClick={() => setMobileOpen(false)}/>}
     <aside className={`control-sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Reports navigation">
       <a className="sidebar-brand" href="/control" onClick={event => { event.preventDefault(); setMobileOpen(false); navigate('/control') }}><span className="brand-mark">S</span><span><b>STM Motors</b><small>DEV REPORT</small></span></a>
@@ -81,7 +82,7 @@ export function ToastViewport({ toasts, dismiss }: { toasts: ReportToast[]; dism
     {toasts.map(toast => <div className={`report-toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'} key={toast.id}>
       <span className="toast-mark" aria-hidden="true">{toast.kind === 'success' ? '✓' : toast.kind === 'error' ? '!' : 'i'}</span>
       <span>{toast.message}</span>
-      <button type="button" aria-label={`Dismiss notification: ${toast.message}`} onClick={() => dismiss(toast.id)}>×</button>
+      <button type="button" title="Dismiss notification" aria-label={`Dismiss notification: ${toast.message}`} onClick={() => dismiss(toast.id)}>×</button>
     </div>)}
   </div>
 }
