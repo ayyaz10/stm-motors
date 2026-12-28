@@ -1,4 +1,4 @@
-import { buildUpdateSavePayload, buildVisibilityBulkPatch, canApplyUpdateAction, controlScreen, eligibleActionCounts, eligibleTestArchive, eligibleTestDeletion, eligibleUpdates, filterUpdatesBySource, isOnlyVisibilityChange, ownerUpdateTimestamps, removeSelectedUpdates, resolvesVisible, selectVisibleUpdates, testDeletionConfirmation, toggleUpdateSelection, updateSourceLabel, workflowActionLabel, workflowActions, workflowConfirmationMessage, workflowTargetState, type EditableUpdate } from './control-model'
+import { buildUpdateSavePayload, buildVisibilityBulkPatch, canApplyUpdateAction, controlScreen, eligibleActionCounts, eligibleTestArchive, eligibleTestDeletion, eligibleUpdates, filterUpdatesByPublication, filterUpdatesBySource, isOnlyVisibilityChange, ownerUpdateTimestamps, removeSelectedUpdates, resolvesVisible, selectVisibleUpdates, testDeletionConfirmation, toggleUpdateSelection, updateSourceLabel, workflowActionLabel, workflowActions, workflowConfirmationMessage, workflowTargetState, type EditableUpdate } from './control-model'
 import { mapPublishedRows } from './report-model'
 
 const update = (id: string, overrides: Partial<EditableUpdate> = {}): EditableUpdate => ({
@@ -134,6 +134,24 @@ describe('control update selection and actions', () => {
     expect(selectVisibleUpdates(new Set(), filterUpdatesBySource(items, 'automated').map(item => item.id), true)).toEqual(new Set(['automation']))
     expect(updateSourceLabel('test')).toBe('TEST')
     expect(updateSourceLabel('historical')).toBe('Historical')
+  })
+
+  test('publication filters distinguish every state and group unpublished items without archived updates', () => {
+    const items = [
+      update('draft', { workflow_state: 'draft' }),
+      update('pending', { workflow_state: 'pending_approval' }),
+      update('approved', { workflow_state: 'approved' }),
+      update('published', { workflow_state: 'published' }),
+      update('archived', { workflow_state: 'archived' }),
+    ]
+    expect(filterUpdatesByPublication(items, 'all').map(item => item.id)).toEqual(['draft', 'pending', 'approved', 'published', 'archived'])
+    expect(filterUpdatesByPublication(items, 'draft').map(item => item.id)).toEqual(['draft'])
+    expect(filterUpdatesByPublication(items, 'pending_approval').map(item => item.id)).toEqual(['pending'])
+    expect(filterUpdatesByPublication(items, 'approved').map(item => item.id)).toEqual(['approved'])
+    expect(filterUpdatesByPublication(items, 'published').map(item => item.id)).toEqual(['published'])
+    expect(filterUpdatesByPublication(items, 'unpublished').map(item => item.id)).toEqual(['draft', 'pending', 'approved'])
+    expect(filterUpdatesByPublication(items, 'archived').map(item => item.id)).toEqual(['archived'])
+    expect(filterUpdatesByPublication(filterUpdatesBySource(items, 'all'), 'published').map(item => item.id)).toEqual(['published'])
   })
 })
 

@@ -4,6 +4,7 @@ export type UpdateAction = 'submit' | 'approve' | 'return' | 'publish' | 'unpubl
 export type DateTimeVisibility = 'inherit' | 'show' | 'hide'
 export type UpdateSource = 'historical' | 'automated' | 'manual' | 'test'
 export type UpdateSourceFilter = 'all' | UpdateSource | 'unclassified'
+export type PublicationFilter = 'all' | 'unpublished' | WorkflowState
 export type VisibilityField = 'date_visibility' | 'time_visibility'
 export type VisibilityPatch = Partial<Pick<EditableUpdate, VisibilityField>>
 export type ControlAuthState = 'resolving' | 'signed_out' | 'denied' | 'owner'
@@ -128,6 +129,14 @@ export function filterUpdatesBySource(updates: EditableUpdate[], source: UpdateS
   if (source === 'all') return updates
   if (source === 'unclassified') return updates.filter(update => !update.source_type)
   return updates.filter(update => update.source_type === source)
+}
+
+export function filterUpdatesByPublication(updates: EditableUpdate[], publication: PublicationFilter): EditableUpdate[] {
+  if (publication === 'all') return updates
+  if (publication === 'unpublished') {
+    return updates.filter(update => ['draft', 'pending_approval', 'approved'].includes(update.workflow_state))
+  }
+  return updates.filter(update => update.workflow_state === publication)
 }
 
 export function isTestUpdate(update: EditableUpdate): boolean {
