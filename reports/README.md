@@ -1,5 +1,7 @@
 # STM Motors Project Reporting V1
 
+See [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) for the shared UI tokens and component patterns used by the public report and owner workspace.
+
 This folder is an independent React, TypeScript and Vite application for `reports.stmmotors.com`. It is not routed through the main STM Motors hostname switch or staff portal. The build output is `dist/`, deployed to its own Hostinger document root with the included SPA fallback.
 
 ## Local setup
