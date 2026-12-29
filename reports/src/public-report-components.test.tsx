@@ -1,7 +1,8 @@
-import { describe, expect, it } from '@jest/globals'
+import { describe, expect, it, jest } from '@jest/globals'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { RecentProgressStrip } from './public-report-components'
-import type { PublishedItem } from './report-model'
+import { RecentProgressStrip, SectionExpansionControl } from './public-report-components'
+import { defaultPublicDisplayLimits, type PublishedItem } from './report-model'
 
 const item: PublishedItem = {
   id: 'update-1', title: 'Pages download less at startup after cache tuning', summary: 'Summary',
@@ -12,10 +13,27 @@ const item: PublishedItem = {
 
 describe('RecentProgressStrip', () => {
   it('renders the complete title and has no decorative navigation control', () => {
-    const markup = renderToStaticMarkup(<RecentProgressStrip items={[item]}/>)
+    const markup = renderToStaticMarkup(<RecentProgressStrip items={[item]} total={1} limit={defaultPublicDisplayLimits.recent} expanded={false} onToggle={jest.fn()}/> )
     expect(markup).toContain('Pages download less at startup after cache tuning')
-    expect(markup).not.toContain('<button')
     expect(markup).not.toContain('<a ')
+    expect(markup).not.toContain('section-expansion')
     expect(markup).toContain('aria-labelledby="recent-progress-heading"')
+  })
+
+  it('provides View all and Show less without navigating away', () => {
+    const onToggle = jest.fn()
+    const { rerender } = render(<SectionExpansionControl total={24} shown={10} limit={10} expanded={false} viewAllLabel="View all completed work" onToggle={onToggle}/> )
+
+    fireEvent.click(screen.getByRole('button', { name: 'View all completed work' }))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Showing 10 of 24')).toBeTruthy()
+
+    rerender(<SectionExpansionControl total={24} shown={24} limit={10} expanded viewAllLabel="View all completed work" onToggle={onToggle}/> )
+    expect(screen.getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('omits the expansion control when All is selected', () => {
+    const { container } = render(<SectionExpansionControl total={24} shown={24} limit="all" expanded={false} viewAllLabel="View all updates" onToggle={jest.fn()}/> )
+    expect(container.innerHTML).toBe('')
   })
 })

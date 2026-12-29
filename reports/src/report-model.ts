@@ -32,15 +32,46 @@ export type PublishedRow = Omit<PublishedItem, 'id' | 'title' | 'summary' | 'why
   display_time: string | null
 }
 
-export const publicReportLimits = {
+export const displayLimitOptions = [5, 10, 20, 'all'] as const
+export type PublicDisplayLimit = typeof displayLimitOptions[number]
+export type PublicDisplayLimits = {
+  recent: PublicDisplayLimit
+  completed: PublicDisplayLimit
+  inProgress: PublicDisplayLimit
+  next: PublicDisplayLimit
+  milestones: PublicDisplayLimit
+  timeline: PublicDisplayLimit
+}
+
+export const defaultPublicDisplayLimits: PublicDisplayLimits = {
   recent: 5,
-  completed: 4,
-  inProgress: 5,
-  next: 3,
-  waiting: 5,
-  milestones: 4,
-  timeline: 5,
-} as const
+  completed: 10,
+  inProgress: 10,
+  next: 5,
+  milestones: 5,
+  timeline: 10,
+}
+
+export const waitingDisplayLimit: PublicDisplayLimit = 'all'
+
+export function isPubliclyEligibleUpdate(item: { workflow_state: string; visibility: string; source_type?: string | null }): boolean {
+  return item.workflow_state === 'published' && item.visibility === 'management' && item.source_type !== 'test'
+}
+
+export function normalisePublicDisplayLimits(value: Partial<Record<keyof PublicDisplayLimits, unknown>> | null | undefined): PublicDisplayLimits {
+  const normalise = (key: keyof PublicDisplayLimits): PublicDisplayLimit => {
+    const candidate = value?.[key]
+    return displayLimitOptions.includes(candidate as PublicDisplayLimit) ? candidate as PublicDisplayLimit : defaultPublicDisplayLimits[key]
+  }
+  return {
+    recent: normalise('recent'),
+    completed: normalise('completed'),
+    inProgress: normalise('inProgress'),
+    next: normalise('next'),
+    milestones: normalise('milestones'),
+    timeline: normalise('timeline'),
+  }
+}
 
 function newestFirst(a: PublishedItem, b: PublishedItem): number {
   return (b.published_at ?? '').localeCompare(a.published_at ?? '') || (a.display_order ?? 0) - (b.display_order ?? 0)
@@ -50,28 +81,28 @@ export function prioritizePublicItems(items: PublishedItem[]): PublishedItem[] {
   return items.slice().sort((a, b) => Number(b.featured) - Number(a.featured) || newestFirst(a, b))
 }
 
-export function selectPublicSectionItems(items: PublishedItem[], status: string, limit: number): PublishedItem[] {
-  return prioritizePublicItems(items.filter(item => item.status === status)).slice(0, limit)
+export function selectPublicSectionItems(items: PublishedItem[], status: string, limit: PublicDisplayLimit | number): PublishedItem[] {
+  return limitPublicItems(prioritizePublicItems(items.filter(item => item.status === status)), limit)
 }
 
-export function selectRecentPublicItems(items: PublishedItem[], limit = publicReportLimits.recent): PublishedItem[] {
-  return prioritizePublicItems(items).slice(0, limit)
+export function selectRecentPublicItems(items: PublishedItem[], limit: PublicDisplayLimit | number = defaultPublicDisplayLimits.recent): PublishedItem[] {
+  return limitPublicItems(prioritizePublicItems(items), limit)
 }
 
-export function selectTimelineItems(items: PublishedItem[], limit = publicReportLimits.timeline): PublishedItem[] {
-  return items.slice().sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? '')).slice(0, limit)
+export function selectTimelineItems(items: PublishedItem[], limit: PublicDisplayLimit | number = defaultPublicDisplayLimits.timeline): PublishedItem[] {
+  return limitPublicItems(prioritizePublicItems(items), limit)
 }
 
 export function hasPublicWaitingContent(waitingItems: PublishedItem[], approvedBlockers: unknown[]): boolean {
   return waitingItems.length > 0 || approvedBlockers.length > 0
 }
 
-export function expandPublicItems(items: PublishedItem[], limit: number, expanded: boolean): PublishedItem[] {
-  return expanded ? items : items.slice(0, limit)
+export function expandPublicItems(items: PublishedItem[], limit: PublicDisplayLimit | number, expanded: boolean): PublishedItem[] {
+  return expanded ? items : limitPublicItems(items, limit)
 }
 
-export function limitPublicItems<T>(items: T[], limit: number): T[] {
-  return items.slice(0, limit)
+export function limitPublicItems<T>(items: T[], limit: PublicDisplayLimit | number): T[] {
+  return limit === 'all' ? items.slice() : items.slice(0, Math.max(0, limit))
 }
 
 export type CompletedPeriod = { period: string; items: PublishedItem[] }

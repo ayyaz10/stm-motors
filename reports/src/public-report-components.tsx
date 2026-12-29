@@ -1,7 +1,43 @@
-import { Check } from 'lucide-react'
-import { formatPublicTimestamp, type PublishedItem } from './report-model'
+﻿import { Check } from 'lucide-react'
+import { formatPublicTimestamp, type PublicDisplayLimit, type PublishedItem } from './report-model'
 
-export function RecentProgressStrip({ items }: { items: PublishedItem[] }) {
+export function SectionExpansionControl({
+  total,
+  shown,
+  limit,
+  expanded,
+  viewAllLabel,
+  onToggle,
+}: {
+  total: number
+  shown: number
+  limit: PublicDisplayLimit
+  expanded: boolean
+  viewAllLabel: string
+  onToggle: () => void
+}) {
+  if (limit === 'all' || (total <= shown && !expanded)) return null
+  return <div className="section-expansion">
+    <span>Showing {shown} of {total}</span>
+    <button className="view-all-button" type="button" aria-expanded={expanded} onClick={onToggle}>
+      {expanded ? 'Show less' : viewAllLabel}
+    </button>
+  </div>
+}
+
+export function RecentProgressStrip({
+  items,
+  total,
+  limit,
+  expanded,
+  onToggle,
+}: {
+  items: PublishedItem[]
+  total: number
+  limit: PublicDisplayLimit
+  expanded: boolean
+  onToggle: () => void
+}) {
   return <section className="recent-strip" aria-labelledby="recent-progress-heading">
     <div className="recent-label">
       <h2 className="eyebrow" id="recent-progress-heading">Recent progress</h2>
@@ -19,5 +55,6 @@ export function RecentProgressStrip({ items }: { items: PublishedItem[] }) {
         </article>
       })}
     </div>
+    <SectionExpansionControl total={total} shown={items.length} limit={limit} expanded={expanded} viewAllLabel="View all recent progress" onToggle={onToggle}/>
   </section>
 }
