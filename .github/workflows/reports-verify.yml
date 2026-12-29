@@ -1,0 +1,113 @@
+name: Verify STM Reports
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'reports/**'
+      - '.github/workflows/reports-verify.yml'
+  pull_request:
+    paths:
+      - 'reports/**'
+      - '.github/workflows/reports-verify.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reports-verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: reports_ci
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d reports_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGDATABASE: reports_ci
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: reports/package-lock.json
+
+      - name: Install Reports dependencies
+        run: npm ci --prefix reports
+
+      - name: Run Reports tests
+        id: reports-tests
+        env:
+          JEST_RESULTS: ${{ runner.temp }}/reports-jest-results.json
+        run: npm test --prefix reports -- --json --outputFile="$JEST_RESULTS"
+
+      - name: Summarize Reports test counts
+        if: always()
+        env:
+          JEST_RESULTS: ${{ runner.temp }}/reports-jest-results.json
+        run: |
+          node <<'NODE' >> "$GITHUB_STEP_SUMMARY"
+          const fs = require('node:fs')
+          const path = process.env.JEST_RESULTS
+          if (!fs.existsSync(path)) {
+            console.log('## Reports tests\nJest did not produce a result file; see the test step for the failure.')
+            process.exit(0)
+          }
+          const result = JSON.parse(fs.readFileSync(path, 'utf8'))
+          const suites = result.testResults?.length ?? (result.numPassedTestSuites + result.numFailedTestSuites + result.numPendingTestSuites)
+          const passedSuites = result.numPassedTestSuites ?? 0
+          const failedSuites = result.numFailedTestSuites ?? 0
+          const skippedSuites = result.numPendingTestSuites ?? Math.max(0, suites - passedSuites - failedSuites)
+          const skipped = (result.numPendingTests ?? 0) + (result.numTodoTests ?? 0)
+          console.log('## Reports tests')
+          console.log(`- Suites: ${suites} total; ${passedSuites} passed; ${failedSuites} failed; ${skippedSuites} skipped.`)
+          console.log(`- Tests: ${result.numTotalTests} total; ${result.numPassedTests} passed; ${result.numFailedTests} failed; ${skipped} skipped or todo.`)
+          NODE
+
+      - name: Lint Reports source
+        run: npm run lint --prefix reports -- --max-warnings=0
+
+      - name: Build Reports
+        run: |
+          npm run build --prefix reports
+          test -s reports/dist/index.html
+          echo 'Reports TypeScript, Vite build, and dist/index.html check passed.'
+
+      - name: Prepare disposable Reports database
+        run: psql -v ON_ERROR_STOP=1 -q -f reports/tests/import_updates_ci_bootstrap.sql
+
+      - name: Apply Reports baseline and Import Updates migration
+        run: |
+          set -euo pipefail
+          for migration in reports/migrations/00[1-8]_*.sql; do
+            psql -v ON_ERROR_STOP=1 -q -f "$migration" >/dev/null
+            echo "Applied disposable Reports migration $(basename "$migration")."
+          done
+
+      - name: Run Import Updates SQL isolation fixture
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f reports/tests/import_updates_isolation.sql >/dev/null
+          echo 'Import Updates SQL isolation fixture passed and rolled back its synthetic data.'
