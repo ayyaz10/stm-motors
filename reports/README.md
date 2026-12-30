@@ -12,10 +12,11 @@ This folder is an independent React, TypeScript and Vite application for `report
 4. Apply `migrations/003_date_time_visibility.sql` after the reporting platform and draft-ingest migrations to enable date/time controls.
 5. Apply `migrations/004_update_source_type.sql` to enable private Historical, Automated, and Manual source labels.
 6. Apply `migrations/005_isolate_test_updates.sql` to add Test classification and enforce public-view exclusion, then `migrations/006_audited_test_deletion.sql` to add owner-only audited deletion and remove only the known `reports-test-001` record if present.
-7. Keep public signup disabled and create the project owner's Auth account through the trusted dashboard.
-8. Add that account's UUID to `public.reporting_owners` from the trusted SQL editor: `insert into public.reporting_owners(user_id) values ('OWNER_AUTH_USER_UUID');`. Never put the UUID or credentials in the browser bundle or this repository.
-9. Copy `.env.example` to `.env.local` and set the reporting project's URL and publishable/anon key. Only the public key belongs in this frontend; database views and RLS enforce access.
-10. Run `npm install`, `npm run dev`, `npm run build`, or `npm run preview` from this directory.
+7. Apply `migrations/008_owner_json_imports.sql` only to the dedicated Reports project after reviewing its existing schema. It adds owner-only transactional JSON import and private batch provenance; do not apply it to the main STM Motors project.
+8. Keep public signup disabled and create the project owner's Auth account through the trusted dashboard.
+9. Add that account's UUID to `public.reporting_owners` from the trusted SQL editor: `insert into public.reporting_owners(user_id) values ('OWNER_AUTH_USER_UUID');`. Never put the UUID or credentials in the browser bundle or this repository.
+10. Copy `.env.example` to `.env.local` and set the reporting project's URL and publishable/anon key. Only the public key belongs in this frontend; database views and RLS enforce access.
+11. Run `npm install`, `npm run dev`, `npm run build`, or `npm run preview` from this directory.
 
 The owner allowlist is a database authorization boundary. `/control` checks the owner RPC for navigation, while RLS independently denies every control-table operation for non-owners. STM staff and admin roles have no special access. Do not add a service-role key to this app.
 
@@ -24,9 +25,12 @@ The owner allowlist is a database authorization boundary. `/control` checks the 
 - `/` - published management report, readable without signing in.
 - `/control` - owner sign-in and control panel.
 - `/control/updates` - update editor route, requires owner session.
+- `/control/import-updates` - owner-only JSON import with validation, preview, duplicate skipping, and transactional Draft creation.
 - `/control/preview` - owner-only preview with hidden and unpublished material.
 
 The control panel shows Historical, Automated, Manual, and Test source badges and filters, plus an Unclassified filter for legacy rows whose origin is unknown. Test records are marked with a red TEST badge, cannot use the standard workflow actions or appear in the public view, and can be archived or permanently deleted. Deletion is available only for Test rows, is rechecked by an owner-only database function, and keeps a private audit snapshot of title and provenance. The interface lists affected titles, asks for confirmation, and requires typing the exact affected count. Historical, Automated, and Manual records remain archive-only. Select-all applies to the currently filtered rows. Source labels remain private. Report-level date/time defaults and per-item date/time overrides control only public presentation. Owners continue to see the source timestamps in private control. Nothing is auto-published.
+
+Import Updates accepts a small `{"updates":[...]}` payload. The owner page validates every row and previews the complete batch before import. Existing external event IDs are skipped; the owner-only backend validates the batch again and writes new rows as management-visible Manual Drafts in one transaction. Private batch provenance is retained without storing raw JSON. Test event IDs are rejected, and public views continue to exclude imported Drafts and internal notes.
 
 ## Data model and publication
 

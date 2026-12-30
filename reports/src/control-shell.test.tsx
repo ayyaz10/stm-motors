@@ -14,7 +14,7 @@ describe('Reports owner dashboard shell', () => {
 
     expect(screen.getByText('STM Motors')).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Reports navigation' })).toBeInTheDocument()
-    for (const label of ['Overview / Reporting', 'Updates', 'Milestones', 'Waiting / Blockers', 'Settings', 'Sign out']) {
+    for (const label of ['Overview / Reporting', 'Updates', 'Import Updates', 'Milestones', 'Waiting / Blockers', 'Settings', 'Sign out']) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
     expect(screen.getByRole('link', { name: 'Preview' })).toBeInTheDocument()

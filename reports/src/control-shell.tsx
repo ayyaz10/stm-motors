@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { BarChart3, CircleHelp, Flag, LayoutDashboard, LogOut, Menu, MonitorPlay, Settings2, X } from 'lucide-react'
+import { BarChart3, CircleHelp, FileJson, Flag, LayoutDashboard, LogOut, Menu, MonitorPlay, Settings2, X } from 'lucide-react'
 import { canApplyUpdateAction, eligibleActionCounts, workflowActionLabel, workflowActions, type EditableUpdate, type UpdateAction } from './control-model'
 import { readableForeground } from './accent-contrast'
 
@@ -24,6 +24,7 @@ export function BulkWorkflowActions({ updates, disabled, onAction }: { updates: 
 const navigation = [
   { label: 'Overview / Reporting', href: '/control', icon: LayoutDashboard, section: '' },
   { label: 'Updates', href: '/control#updates', icon: BarChart3, section: 'updates' },
+  { label: 'Import Updates', href: '/control/import-updates', icon: FileJson, section: '' },
   { label: 'Preview', href: '/control/preview', icon: MonitorPlay, section: '' },
   { label: 'Milestones', href: '/control#milestones', icon: Flag, section: 'milestones' },
   { label: 'Waiting / Blockers', href: '/control#waiting', icon: CircleHelp, section: 'waiting' },
