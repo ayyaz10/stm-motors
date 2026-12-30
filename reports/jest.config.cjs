@@ -15,5 +15,7 @@ module.exports = {
   moduleNameMapper: {
     '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
   },
-  testMatch: ['<rootDir>/src/**/*.test.ts', '<rootDir>/src/**/*.test.tsx'],
+  testPathIgnorePatterns: ['/node_modules/'],
+  testMatch: ['**/src/**/*.test.ts', '**/src/**/*.test.tsx'],
 }
+

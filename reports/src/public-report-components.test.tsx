@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PublicUpdateCard, RecentProgressStrip, SectionExpansionControl } from './public-report-components'
+import { PublicMilestones, PublicUpdateCard, RecentProgressStrip, SectionExpansionControl, type PublicMilestone } from './public-report-components'
 import { defaultPublicDisplayLimits, type PublishedItem } from './report-model'
 
 const item: PublishedItem = {
@@ -42,7 +42,7 @@ describe('public update card timestamps', () => {
   test.each(['completed', 'in_progress', 'next'] as const)('%s cards show only the timestamp components returned by the public view', status => {
     const visibleItem = { ...item, status, display_date: '2026-12-27', display_time: '14:35:00' }
     const { rerender } = render(<PublicUpdateCard item={visibleItem} detailLevel="standard"/> )
-    expect(screen.getByText(status === 'completed' ? 'Completed 27 December 2026 · 14:35' : '27 December 2026 · 14:35')).toBeTruthy()
+    expect(screen.getByText(status === 'completed' ? 'Completed 27 December 2026 Â· 14:35' : '27 December 2026 Â· 14:35')).toBeTruthy()
 
     rerender(<PublicUpdateCard item={{ ...visibleItem, display_date: null, display_time: '14:35:00' }} detailLevel="standard"/> )
     expect(screen.getByRole('time').textContent).toContain('14:35')
@@ -56,3 +56,51 @@ describe('public update card timestamps', () => {
     expect(screen.queryByRole('time')).toBeNull()
   })
 })
+
+const milestone = (id: string, overrides: Partial<PublicMilestone> = {}): PublicMilestone => ({
+  id,
+  title: `Milestone ${id}`,
+  description: 'A concise project marker.',
+  status: 'planned',
+  display_date: null,
+  ...overrides,
+})
+
+describe('PublicMilestones', () => {
+  it.each([
+    { count: 1, shape: 'one comfortable card' },
+    { count: 2, shape: 'two balanced cards' },
+    { count: 4, shape: 'three or more cards' },
+  ])('renders $shape in one responsive grid', ({ count }) => {
+    const milestones = Array.from({ length: count }, (_, index) => milestone(String(index + 1)))
+    const { container } = render(<PublicMilestones milestones={milestones} total={count} limit="all" expanded={false} onToggle={jest.fn()}/> )
+    const grid = container.querySelector('.milestone-grid')
+    expect(grid?.getAttribute('data-count')).toBe(String(count))
+    expect(grid?.querySelectorAll('.milestone-card')).toHaveLength(count)
+    expect(screen.getByRole('region', { name: 'Milestones' })).toBeTruthy()
+    expect(screen.getByText('Key project markers and target dates')).toBeTruthy()
+  })
+
+  it('shows completed and waiting statuses with their existing labels', () => {
+    render(<PublicMilestones milestones={[milestone('done', { status: 'completed' }), milestone('blocked', { status: 'waiting' })]} total={2} limit="all" expanded={false} onToggle={jest.fn()}/> )
+    expect(screen.getByText('Completed')).toBeTruthy()
+    expect(screen.getByText('Waiting')).toBeTruthy()
+  })
+
+  it('renders only a date supplied by the public visibility projection', () => {
+    const { rerender } = render(<PublicMilestones milestones={[milestone('hidden', { display_date: null })]} total={1} limit="all" expanded={false} onToggle={jest.fn()}/> )
+    expect(screen.queryByRole('time')).toBeNull()
+
+    rerender(<PublicMilestones milestones={[milestone('visible', { display_date: '2026-12-30' })]} total={1} limit="all" expanded={false} onToggle={jest.fn()}/> )
+    expect(screen.getByRole('time').getAttribute('datetime')).toBe('2026-12-30')
+    expect(screen.getByRole('time').textContent).toContain('Target')
+    expect(screen.getByRole('time').textContent).toContain('30 December 2026')
+  })
+
+  it('keeps each card inside one natural, responsive grid without fixed widths', () => {
+    const { container } = render(<PublicMilestones milestones={[milestone('one')]} total={1} limit="all" expanded={false} onToggle={jest.fn()}/> )
+    expect(container.querySelector('.milestone-grid')?.children).toHaveLength(1)
+    expect(container.querySelector('.milestone-card')?.getAttribute('style')).toBeNull()
+  })
+})
+

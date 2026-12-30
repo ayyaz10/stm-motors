@@ -409,6 +409,76 @@ button:disabled { cursor: not-allowed; opacity: .52; }
 .timeline-item { min-width: 0; overflow-wrap: anywhere; }
 .timeline-item h3 { font-size: var(--stm-font-card); }
 
+/* Public milestones share the report card language and keep status/date detail legible. */
+.milestone-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stm-space-4);
+  margin-bottom: var(--stm-space-4);
+}
+.milestone-section-title { display: flex; align-items: center; gap: var(--stm-space-3); min-width: 0; }
+.milestone-section-title > div { display: grid; gap: var(--stm-space-1); min-width: 0; }
+.milestone-section-title h2 { margin: 0; color: var(--stm-navy); font-size: var(--stm-font-section); line-height: 1.25; }
+.milestone-section-title p { margin: 0; color: var(--stm-muted); font-size: var(--stm-font-secondary); line-height: 1.45; }
+.milestone-section-heading .count-label { flex: none; color: var(--stm-muted); }
+.milestone-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--stm-space-3);
+}
+.milestone-grid[data-count="1"] { grid-template-columns: minmax(0, 520px); }
+.milestone-grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.milestone-card {
+  display: flex;
+  min-width: 0;
+  min-height: 190px;
+  flex-direction: column;
+  padding: var(--stm-space-5);
+  border: 1px solid var(--stm-border);
+  border-radius: var(--stm-radius-lg);
+  background: var(--stm-surface);
+  box-shadow: var(--stm-shadow-card);
+  overflow-wrap: anywhere;
+}
+.milestone-card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--stm-space-3); }
+.milestone-icon {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: var(--stm-radius-sm);
+  background: var(--stm-info-soft);
+  color: var(--stm-info);
+}
+.milestone-icon.completed { background: var(--stm-success-soft); color: var(--stm-success); }
+.milestone-icon.in_progress { background: var(--stm-selected); color: var(--stm-primary); }
+.milestone-icon.waiting { background: var(--stm-warning-soft); color: var(--stm-warning); }
+.milestone-index { color: var(--stm-muted); font-size: var(--stm-font-caption); font-weight: 700; letter-spacing: .08em; }
+.milestone-card h3 { margin: var(--stm-space-4) 0 var(--stm-space-2); color: var(--stm-navy); font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.milestone-card > p { margin: 0; color: var(--stm-text); font-size: var(--stm-font-body); line-height: 1.55; }
+.milestone-bottom { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--stm-space-2) var(--stm-space-3); margin-top: auto; padding-top: var(--stm-space-5); }
+.milestone-state { display: inline-flex; align-items: center; min-height: 26px; padding: 4px 10px; background: var(--stm-info-soft); color: var(--stm-info); }
+.milestone-state.completed { background: var(--stm-success-soft); color: var(--stm-success); }
+.milestone-state.in_progress { background: var(--stm-selected); color: var(--stm-primary); }
+.milestone-state.waiting { background: var(--stm-warning-soft); color: var(--stm-warning); }
+.milestone-date { color: var(--stm-muted); font-size: var(--stm-font-secondary); line-height: 1.4; text-align: right; overflow-wrap: anywhere; }
+.milestone-date span { color: var(--stm-subtle); }
+@media (max-width: 850px) {
+  .milestone-grid, .milestone-grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .milestone-grid[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .milestone-section-heading { align-items: flex-start; }
+  .milestone-section-heading .count-label { max-width: 110px; padding-top: 5px; text-align: right; white-space: normal; }
+  .milestone-grid, .milestone-grid[data-count="1"], .milestone-grid[data-count="2"] { grid-template-columns: minmax(0, 1fr); }
+  .milestone-card { min-height: 0; padding: var(--stm-space-4); }
+  .milestone-bottom { margin-top: var(--stm-space-4); padding-top: var(--stm-space-3); }
+  .milestone-date { text-align: left; }
+}
+
 /* Owner workspace: aligned rows, stable selection, and readable actions */
 .control-app-shell .control-nav-link.active {
   color: #fff;
@@ -669,3 +739,4 @@ button:disabled { cursor: not-allowed; opacity: .52; }
     padding-top: var(--stm-space-1);
   }
 }
+

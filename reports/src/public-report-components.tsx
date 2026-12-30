@@ -1,7 +1,15 @@
-import { Check, Sparkles } from 'lucide-react'
+import { Check, Flag, Sparkles } from 'lucide-react'
 import { formatPublicTimestamp, type PublicDisplayLimit, type PublishedItem } from './report-model'
 
 const statusLabel = (value: string) => value.replaceAll('_', ' ').replace(/^./, character => character.toUpperCase())
+
+export type PublicMilestone = {
+  id: string
+  title: string
+  description: string
+  status: 'planned' | 'in_progress' | 'completed' | 'waiting'
+  display_date?: string | null
+}
 
 export function PublicUpdateCard({ item, detailLevel }: { item: PublishedItem; detailLevel: 'minimal' | 'standard' | 'detailed' }) {
   const timestamp = formatPublicTimestamp(item.display_date, item.display_time)
@@ -68,7 +76,7 @@ export function RecentProgressStrip({
           <span className="recent-check" aria-hidden="true"><Check size={15}/></span>
           <div className="recent-copy">
             <h3>{item.title}</h3>
-            <p>{item.category}{timestamp ? ` · ${timestamp}` : ''}</p>
+            <p>{item.category}{timestamp ? ` Â· ${timestamp}` : ''}</p>
           </div>
         </article>
       })}
@@ -76,3 +84,51 @@ export function RecentProgressStrip({
     <SectionExpansionControl total={total} shown={items.length} limit={limit} expanded={expanded} viewAllLabel="View all recent progress" onToggle={onToggle}/>
   </section>
 }
+
+export function PublicMilestones({
+  milestones,
+  total,
+  limit,
+  expanded,
+  onToggle,
+}: {
+  milestones: PublicMilestone[]
+  total: number
+  limit: PublicDisplayLimit
+  expanded: boolean
+  onToggle: () => void
+}) {
+  return <section className="milestone-section" aria-labelledby="milestones-heading">
+    <div className="milestone-section-heading">
+      <div className="milestone-section-title">
+        <span className="section-number" aria-hidden="true">05</span>
+        <div>
+          <h2 id="milestones-heading">Milestones</h2>
+          <p>Key project markers and target dates</p>
+        </div>
+      </div>
+      <span className="count-label">{total} PROJECT {total === 1 ? 'MARKER' : 'MARKERS'}</span>
+    </div>
+    <div className="milestone-grid" data-count={milestones.length} aria-label="Project milestones">
+      {milestones.map((milestone, index) => {
+        const date = milestone.display_date ? formatPublicTimestamp(milestone.display_date, null) : ''
+        return <article className="milestone-card" key={milestone.id}>
+          <div className="milestone-card-top">
+            <span className={`milestone-icon ${milestone.status}`} aria-hidden="true"><Flag size={15}/></span>
+            <span className="milestone-index">MILESTONE {String(index + 1).padStart(2, '0')}</span>
+          </div>
+          <h3>{milestone.title}</h3>
+          {milestone.description && <p>{milestone.description}</p>}
+          <div className="milestone-bottom">
+            <span className={`milestone-state ${milestone.status}`}>{statusLabel(milestone.status)}</span>
+            {date && <time className="milestone-date" dateTime={milestone.display_date ?? undefined}>
+              <span>{milestone.status === 'completed' ? 'Completed' : 'Target'}</span> {date}
+            </time>}
+          </div>
+        </article>
+      })}
+    </div>
+    <SectionExpansionControl total={total} shown={milestones.length} limit={limit} expanded={expanded} viewAllLabel="View all milestones" onToggle={onToggle}/>
+  </section>
+}
+
