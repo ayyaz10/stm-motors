@@ -125,7 +125,7 @@ begin
   perform public.reports_ci_assert_import_rejected('[{"title":"Missing fields"}]'::jsonb);
   perform public.reports_ci_assert_import_rejected('[{"title":"Bad enum","summary":"A summary.","why_it_matters":"A reason.","category":"Unknown","status":"next"}]'::jsonb);
   perform public.reports_ci_assert_import_rejected('[{"title":"Bad status","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"active"}]'::jsonb);
-  perform public.reports_ci_assert_import_rejected('[{"title":"Long title that should be rejected because it is well over the allowed limit and cannot safely be shown as a report heading in this system","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"next"}]'::jsonb);
+  perform public.reports_ci_assert_import_rejected(jsonb_build_array(jsonb_build_object('title',repeat('x',141),'summary','A summary.','why_it_matters','A reason.','category','Payments','status','next')));
   perform public.reports_ci_assert_import_rejected('[{"title":"Bad date","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"completed","completed_date":"2026-02-30"}]'::jsonb);
   perform public.reports_ci_assert_import_rejected('[{"title":"Bad time","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"completed","completed_date":"2026-02-28","completed_time":"25:90"}]'::jsonb);
   perform public.reports_ci_assert_import_rejected('[{"title":"Test marker","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"next","external_event_id":"reports-test-import-ci"}]'::jsonb);

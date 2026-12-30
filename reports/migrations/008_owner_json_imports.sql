@@ -56,8 +56,8 @@ $$;
 create or replace function public.import_reporting_updates(payload jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  item jsonb;
-  key text;
+  update_json jsonb;
+  object_key text;
   allowed_keys text[] := array['title','summary','why_it_matters','category','status','completed_date','completed_time','highlight','featured','display_order','date_visibility','time_visibility','source','notes','external_event_id'];
   categories text[] := array['Customer Experience','Security & Reliability','Staff Operations','Mechanic Operations','Monitoring','Platform Improvements','Payments'];
   statuses text[] := array['completed','in_progress','next','waiting'];
@@ -74,81 +74,81 @@ begin
     raise exception using errcode = '22023', message = 'import must contain between 1 and 100 updates';
   end if;
   total_count := jsonb_array_length(payload);
-  for item in select value from jsonb_array_elements(payload) loop
-    if jsonb_typeof(item) is distinct from 'object' then
+  for update_json in select json_value from jsonb_array_elements(payload) as input_updates(json_value) loop
+    if jsonb_typeof(update_json) is distinct from 'object' then
       raise exception using errcode = '22023', message = 'each update must be an object';
     end if;
-    for key in select jsonb_object_keys(item) loop
-      if not (key = any(allowed_keys)) then raise exception using errcode = '22023', message = 'unsupported import field'; end if;
+    for object_key in select field_name from jsonb_object_keys(update_json) as update_fields(field_name) loop
+      if not (object_key = any(allowed_keys)) then raise exception using errcode = '22023', message = 'unsupported import field'; end if;
     end loop;
-    if jsonb_typeof(item -> 'title') <> 'string'
-      or jsonb_typeof(item -> 'summary') <> 'string'
-      or jsonb_typeof(item -> 'why_it_matters') <> 'string'
-      or jsonb_typeof(item -> 'category') <> 'string'
-      or jsonb_typeof(item -> 'status') <> 'string'
-      or length(trim(coalesce(item ->> 'title',''))) not between 1 and 140
-      or length(trim(coalesce(item ->> 'summary',''))) not between 1 and 500
-      or length(trim(coalesce(item ->> 'why_it_matters',''))) not between 1 and 500
-      or item ->> 'category' is null or not (item ->> 'category' = any(categories))
-      or item ->> 'status' is null or not (item ->> 'status' = any(statuses)) then
+    if jsonb_typeof(update_json -> 'title') <> 'string'
+      or jsonb_typeof(update_json -> 'summary') <> 'string'
+      or jsonb_typeof(update_json -> 'why_it_matters') <> 'string'
+      or jsonb_typeof(update_json -> 'category') <> 'string'
+      or jsonb_typeof(update_json -> 'status') <> 'string'
+      or length(trim(coalesce(update_json ->> 'title',''))) not between 1 and 140
+      or length(trim(coalesce(update_json ->> 'summary',''))) not between 1 and 500
+      or length(trim(coalesce(update_json ->> 'why_it_matters',''))) not between 1 and 500
+      or update_json ->> 'category' is null or not (update_json ->> 'category' = any(categories))
+      or update_json ->> 'status' is null or not (update_json ->> 'status' = any(statuses)) then
       raise exception using errcode = '22023', message = 'an update is missing required content or has an unsupported value';
     end if;
-    if length(coalesce(item ->> 'notes','')) > 2000
-      or length(coalesce(item ->> 'external_event_id','')) > 120
-      or (item ? 'external_event_id' and length(trim(item ->> 'external_event_id')) < 3) then
+    if length(coalesce(update_json ->> 'notes','')) > 2000
+      or length(coalesce(update_json ->> 'external_event_id','')) > 120
+      or (update_json ? 'external_event_id' and length(trim(update_json ->> 'external_event_id')) < 3) then
       raise exception using errcode = '22023', message = 'an update contains text that is too long';
     end if;
-    if item ? 'source' and not (item ->> 'source' = any(sources)) then
+    if update_json ? 'source' and not (update_json ->> 'source' = any(sources)) then
       raise exception using errcode = '22023', message = 'unsupported source';
     end if;
-    if item ? 'source' and jsonb_typeof(item -> 'source') <> 'string'
-      or item ? 'notes' and jsonb_typeof(item -> 'notes') <> 'string'
-      or item ? 'external_event_id' and jsonb_typeof(item -> 'external_event_id') <> 'string'
-      or item ? 'completed_date' and jsonb_typeof(item -> 'completed_date') <> 'string'
-      or item ? 'completed_time' and jsonb_typeof(item -> 'completed_time') <> 'string' then
+    if update_json ? 'source' and jsonb_typeof(update_json -> 'source') <> 'string'
+      or update_json ? 'notes' and jsonb_typeof(update_json -> 'notes') <> 'string'
+      or update_json ? 'external_event_id' and jsonb_typeof(update_json -> 'external_event_id') <> 'string'
+      or update_json ? 'completed_date' and jsonb_typeof(update_json -> 'completed_date') <> 'string'
+      or update_json ? 'completed_time' and jsonb_typeof(update_json -> 'completed_time') <> 'string' then
       raise exception using errcode = '22023', message = 'an update contains an invalid field type';
     end if;
-    if item ? 'date_visibility' and not (item ->> 'date_visibility' = any(visibilities))
-      or item ? 'time_visibility' and not (item ->> 'time_visibility' = any(visibilities)) then
+    if update_json ? 'date_visibility' and not (update_json ->> 'date_visibility' = any(visibilities))
+      or update_json ? 'time_visibility' and not (update_json ->> 'time_visibility' = any(visibilities)) then
       raise exception using errcode = '22023', message = 'unsupported date or time visibility';
     end if;
-    if item ? 'highlight' and jsonb_typeof(item -> 'highlight') <> 'boolean'
-      or item ? 'featured' and jsonb_typeof(item -> 'featured') <> 'boolean'
-      or item ? 'display_order' and (jsonb_typeof(item -> 'display_order') <> 'number' or (item ->> 'display_order') !~ '^[0-9]{1,10}$') then
+    if update_json ? 'highlight' and jsonb_typeof(update_json -> 'highlight') <> 'boolean'
+      or update_json ? 'featured' and jsonb_typeof(update_json -> 'featured') <> 'boolean'
+      or update_json ? 'display_order' and (jsonb_typeof(update_json -> 'display_order') <> 'number' or (update_json ->> 'display_order') !~ '^[0-9]{1,10}$') then
       raise exception using errcode = '22023', message = 'invalid highlight or display order';
     end if;
-    if item ? 'highlight' and item ? 'featured' and item -> 'highlight' <> item -> 'featured' then
+    if update_json ? 'highlight' and update_json ? 'featured' and update_json -> 'highlight' <> update_json -> 'featured' then
       raise exception using errcode = '22023', message = 'highlight and featured must match';
     end if;
-    if item ? 'completed_date' then
+    if update_json ? 'completed_date' then
       begin
-        if (item ->> 'completed_date') !~ '^\d{4}-\d{2}-\d{2}$'
-          or to_char(to_date(item ->> 'completed_date','YYYY-MM-DD'),'YYYY-MM-DD') <> item ->> 'completed_date' then
+        if (update_json ->> 'completed_date') !~ '^\d{4}-\d{2}-\d{2}$'
+          or to_char(to_date(update_json ->> 'completed_date','YYYY-MM-DD'),'YYYY-MM-DD') <> update_json ->> 'completed_date' then
           raise exception using errcode = '22023', message = 'invalid completion date';
         end if;
       exception when others then raise exception using errcode = '22023', message = 'invalid completion date';
       end;
     end if;
-    if item ? 'completed_time' then
+    if update_json ? 'completed_time' then
       begin
-        if (item ->> 'completed_time') !~ '^\d{2}:\d{2}(:\d{2})?$' then raise exception using errcode = '22023', message = 'invalid completion time'; end if;
-        perform (item ->> 'completed_time')::time;
+        if (update_json ->> 'completed_time') !~ '^\d{2}:\d{2}(:\d{2})?$' then raise exception using errcode = '22023', message = 'invalid completion time'; end if;
+        perform (update_json ->> 'completed_time')::time;
       exception when others then raise exception using errcode = '22023', message = 'invalid completion time';
       end;
     end if;
-    if item ->> 'status' <> 'completed' and (item ? 'completed_date' or item ? 'completed_time') then
+    if update_json ->> 'status' <> 'completed' and (update_json ? 'completed_date' or update_json ? 'completed_time') then
       raise exception using errcode = '22023', message = 'completion date or time requires completed status';
     end if;
-    if item ? 'completed_time' and not (item ? 'completed_date') then
+    if update_json ? 'completed_time' and not (update_json ? 'completed_date') then
       raise exception using errcode = '22023', message = 'completion time requires a completion date';
     end if;
-    if item ->> 'external_event_id' like 'reports-test-%' then
+    if update_json ->> 'external_event_id' like 'reports-test-%' then
       raise exception using errcode = '22023', message = 'Test event IDs cannot be imported';
     end if;
   end loop;
   if exists (
     select json_item ->> 'external_event_id'
-    from jsonb_array_elements(payload) as import_rows(json_item)
+    from jsonb_array_elements(payload) as duplicate_inputs(json_item)
     where nullif(trim(json_item ->> 'external_event_id'),'') is not null
     group by json_item ->> 'external_event_id'
     having count(*) > 1
@@ -167,12 +167,12 @@ begin
   select trim(json_item ->> 'title'), trim(json_item ->> 'summary'), trim(json_item ->> 'why_it_matters'),
     coalesce(json_item ->> 'notes',''), json_item ->> 'category', json_item ->> 'status', 'draft', 'management',
     coalesce((json_item ->> 'featured')::boolean, (json_item ->> 'highlight')::boolean, false),
-    coalesce((json_item ->> 'display_order')::integer, (select coalesce(max(u.display_order),-1) from public.project_updates u) + ordinality::integer),
+    coalesce((json_item ->> 'display_order')::integer, (select coalesce(max(u.display_order),-1) from public.project_updates u) + item_ordinality::integer),
     nullif(json_item ->> 'completed_date','')::date, nullif(json_item ->> 'completed_time','')::time,
     coalesce(json_item ->> 'date_visibility','inherit'), coalesce(json_item ->> 'time_visibility','inherit'),
     case coalesce(json_item ->> 'source','Manual') when 'Manual' then 'manual' when 'Historical' then 'historical' when 'Automated' then 'automated' else null end,
     nullif(trim(json_item ->> 'external_event_id'),''), batch_id
-  from jsonb_array_elements(payload) with ordinality as import_rows(json_item, ordinality)
+  from jsonb_array_elements(payload) with ordinality as insert_inputs(json_item, item_ordinality)
   on conflict (external_event_id) where external_event_id is not null do nothing;
   get diagnostics inserted_count = row_count;
 
