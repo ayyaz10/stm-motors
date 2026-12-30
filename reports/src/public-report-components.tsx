@@ -1,6 +1,24 @@
-﻿import { Check } from 'lucide-react'
+import { Check, Sparkles } from 'lucide-react'
 import { formatPublicTimestamp, type PublicDisplayLimit, type PublishedItem } from './report-model'
 
+const statusLabel = (value: string) => value.replaceAll('_', ' ').replace(/^./, character => character.toUpperCase())
+
+export function PublicUpdateCard({ item, detailLevel }: { item: PublishedItem; detailLevel: 'minimal' | 'standard' | 'detailed' }) {
+  const timestamp = formatPublicTimestamp(item.display_date, item.display_time)
+  const dateTime = item.display_date ? `${item.display_date}${item.display_time ? `T${item.display_time}` : ''}` : item.display_time ?? undefined
+  return <article className={`update-card ${item.featured ? 'featured-card' : ''}`}>
+    <div className="public-card-labels">
+      {item.featured && <span className="feature-label"><Sparkles size={13} aria-hidden="true"/> HIGHLIGHT</span>}
+      <span className="category-label">{item.category}</span>
+      <span className={`public-work-status ${item.status}`}>{statusLabel(item.status)}</span>
+    </div>
+    {timestamp && item.status !== 'completed' && <time className="public-item-time" dateTime={dateTime}>{timestamp}</time>}
+    <h3>{item.title}</h3>
+    <p>{item.summary}</p>
+    {detailLevel !== 'minimal' && item.why_it_matters && <div className="why"><span>WHY IT MATTERS</span>{item.why_it_matters}</div>}
+    {item.status === 'completed' && timestamp && <time className="date-tag" dateTime={dateTime}><Check size={13} aria-hidden="true"/> Completed {timestamp}</time>}
+  </article>
+}
 export function SectionExpansionControl({
   total,
   shown,

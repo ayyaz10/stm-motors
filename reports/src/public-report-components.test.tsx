@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { RecentProgressStrip, SectionExpansionControl } from './public-report-components'
+import { PublicUpdateCard, RecentProgressStrip, SectionExpansionControl } from './public-report-components'
 import { defaultPublicDisplayLimits, type PublishedItem } from './report-model'
 
 const item: PublishedItem = {
@@ -35,5 +35,24 @@ describe('RecentProgressStrip', () => {
   it('omits the expansion control when All is selected', () => {
     const { container } = render(<SectionExpansionControl total={24} shown={24} limit="all" expanded={false} viewAllLabel="View all updates" onToggle={jest.fn()}/> )
     expect(container.innerHTML).toBe('')
+  })
+})
+
+describe('public update card timestamps', () => {
+  test.each(['completed', 'in_progress', 'next'] as const)('%s cards show only the timestamp components returned by the public view', status => {
+    const visibleItem = { ...item, status, display_date: '2026-12-27', display_time: '14:35:00' }
+    const { rerender } = render(<PublicUpdateCard item={visibleItem} detailLevel="standard"/> )
+    expect(screen.getByText(status === 'completed' ? 'Completed 27 December 2026 · 14:35' : '27 December 2026 · 14:35')).toBeTruthy()
+
+    rerender(<PublicUpdateCard item={{ ...visibleItem, display_date: null, display_time: '14:35:00' }} detailLevel="standard"/> )
+    expect(screen.getByRole('time').textContent).toContain('14:35')
+    expect(screen.queryByText(/27 December 2026/)).toBeNull()
+
+    rerender(<PublicUpdateCard item={{ ...visibleItem, display_date: '2026-12-27', display_time: null }} detailLevel="standard"/> )
+    expect(screen.getByRole('time').textContent).toContain('27 December 2026')
+    expect(screen.getByRole('time').textContent).not.toContain('14:35')
+
+    rerender(<PublicUpdateCard item={{ ...visibleItem, display_date: null, display_time: null }} detailLevel="standard"/> )
+    expect(screen.queryByRole('time')).toBeNull()
   })
 })

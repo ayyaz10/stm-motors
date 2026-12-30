@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { BulkWorkflowActions, ControlShell, RowWorkflowActions, ToastViewport, UpdateStateLabels, type ReportToast } from './control-shell'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { BulkWorkflowActions, ControlShell, RowWorkflowActions, ToastViewport, UpdateStateLabels, UpdateVisibilityControls, type ReportToast } from './control-shell'
 import type { EditableUpdate } from './control-model'
 
 const workflowUpdate = (id: string, workflow_state: EditableUpdate['workflow_state'], source_type: EditableUpdate['source_type'] = 'manual'): EditableUpdate => ({
@@ -59,6 +59,24 @@ describe('Reports owner dashboard shell', () => {
     expect(submit).toHaveAttribute('title', 'Submit for approval')
     expect(screen.getByRole('button', { name: 'Archive Update draft' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve Update draft' })).not.toBeInTheDocument()
+  })
+
+  test('per-update date and time controls expose each current state and save selection', () => {
+    const onChange = jest.fn()
+    render(<UpdateVisibilityControls title="Release update" date="inherit" time="hide" onChange={onChange}/> )
+
+    const date = screen.getByRole('combobox', { name: 'Date visibility for Release update' })
+    const time = screen.getByRole('combobox', { name: 'Time visibility for Release update' })
+    expect(date).toHaveValue('inherit')
+    expect(date).toHaveAttribute('title', 'Follow report date setting')
+    expect(time).toHaveValue('hide')
+    expect(time).toHaveAttribute('title', "Hide this update's time")
+    expect(within(date).getByRole('option', { name: 'Show' })).toHaveAttribute('title', "Show this update's date")
+
+    fireEvent.change(date, { target: { value: 'show' } })
+    fireEvent.change(time, { target: { value: 'inherit' } })
+    expect(onChange).toHaveBeenNthCalledWith(1, 'date_visibility', 'show')
+    expect(onChange).toHaveBeenNthCalledWith(2, 'time_visibility', 'inherit')
   })
 
   test('mixed selection shows every eligible bulk workflow action with accurate counts', () => {

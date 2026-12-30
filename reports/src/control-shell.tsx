@@ -1,12 +1,41 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { BarChart3, CircleHelp, FileJson, Flag, LayoutDashboard, LogOut, Menu, MonitorPlay, Settings2, X } from 'lucide-react'
-import { canApplyUpdateAction, eligibleActionCounts, workflowActionLabel, workflowActions, type EditableUpdate, type UpdateAction } from './control-model'
+import { canApplyUpdateAction, eligibleActionCounts, workflowActionLabel, workflowActions, type DateTimeVisibility, type EditableUpdate, type UpdateAction, type VisibilityField } from './control-model'
 import { readableForeground } from './accent-contrast'
 
 export type ReportToast = { id: number; message: string; kind: 'success' | 'error' | 'info' }
 
 export function UpdateStateLabels({ workStatus, publicationState, workStatusKey, publicationStateKey }: { workStatus: string; publicationState: string; workStatusKey: string; publicationStateKey: string }) {
   return <span className="update-state-pair"><span className={`work-status ${workStatusKey}`}>{workStatus}</span><span aria-hidden="true">·</span><span className={`publication-state ${publicationStateKey}`}>{publicationState}</span></span>
+}
+
+const visibilityOptions: { value: DateTimeVisibility; label: string; tooltip: (kind: 'date' | 'time') => string }[] = [
+  { value: 'inherit', label: 'Inherit', tooltip: kind => `Follow report ${kind} setting` },
+  { value: 'show', label: 'Show', tooltip: kind => `Show this update's ${kind}` },
+  { value: 'hide', label: 'Hide', tooltip: kind => `Hide this update's ${kind}` },
+]
+
+export function UpdateVisibilityControls({ title, date, time, disabled, onChange }: {
+  title: string
+  date: DateTimeVisibility
+  time: DateTimeVisibility
+  disabled?: boolean
+  onChange: (field: VisibilityField, value: DateTimeVisibility) => void
+}) {
+  const control = (kind: 'date' | 'time', field: VisibilityField, value: DateTimeVisibility) => {
+    const current = visibilityOptions.find(option => option.value === value) ?? visibilityOptions[0]
+    return <label className="row-visibility-control" key={field}>
+      <span>{kind === 'date' ? 'Date' : 'Time'}</span>
+      <select aria-label={`${kind === 'date' ? 'Date' : 'Time'} visibility for ${title}`} title={current.tooltip(kind)} value={value} disabled={disabled} onChange={event => onChange(field, event.target.value as DateTimeVisibility)}>
+        {visibilityOptions.map(option => <option key={option.value} value={option.value} title={option.tooltip(kind)}>{option.label}</option>)}
+      </select>
+    </label>
+  }
+
+  return <div className="row-visibility-controls" aria-label={`Public date and time visibility for ${title}`}>
+    {control('date', 'date_visibility', date)}
+    {control('time', 'time_visibility', time)}
+  </div>
 }
 
 export function RowWorkflowActions({ update, onAction }: { update: EditableUpdate; onAction: (action: UpdateAction) => void }) {
