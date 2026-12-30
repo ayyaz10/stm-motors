@@ -147,10 +147,10 @@ begin
     end if;
   end loop;
   if exists (
-    select item ->> 'external_event_id'
-    from jsonb_array_elements(payload) as rows(item)
-    where nullif(trim(item ->> 'external_event_id'),'') is not null
-    group by item ->> 'external_event_id'
+    select json_item ->> 'external_event_id'
+    from jsonb_array_elements(payload) as import_rows(json_item)
+    where nullif(trim(json_item ->> 'external_event_id'),'') is not null
+    group by json_item ->> 'external_event_id'
     having count(*) > 1
   ) then
     raise exception using errcode = '22023', message = 'duplicate event IDs in import';
@@ -164,15 +164,15 @@ begin
     featured, display_order, completed_at, completed_time, date_visibility, time_visibility,
     source_type, external_event_id, json_import_batch_id
   )
-  select trim(item ->> 'title'), trim(item ->> 'summary'), trim(item ->> 'why_it_matters'),
-    coalesce(item ->> 'notes',''), item ->> 'category', item ->> 'status', 'draft', 'management',
-    coalesce((item ->> 'featured')::boolean, (item ->> 'highlight')::boolean, false),
-    coalesce((item ->> 'display_order')::integer, (select coalesce(max(u.display_order),-1) from public.project_updates u) + ordinality::integer),
-    nullif(item ->> 'completed_date','')::date, nullif(item ->> 'completed_time','')::time,
-    coalesce(item ->> 'date_visibility','inherit'), coalesce(item ->> 'time_visibility','inherit'),
-    case coalesce(item ->> 'source','Manual') when 'Manual' then 'manual' when 'Historical' then 'historical' when 'Automated' then 'automated' else null end,
-    nullif(trim(item ->> 'external_event_id'),''), batch_id
-  from jsonb_array_elements(payload) with ordinality as rows(item, ordinality)
+  select trim(json_item ->> 'title'), trim(json_item ->> 'summary'), trim(json_item ->> 'why_it_matters'),
+    coalesce(json_item ->> 'notes',''), json_item ->> 'category', json_item ->> 'status', 'draft', 'management',
+    coalesce((json_item ->> 'featured')::boolean, (json_item ->> 'highlight')::boolean, false),
+    coalesce((json_item ->> 'display_order')::integer, (select coalesce(max(u.display_order),-1) from public.project_updates u) + ordinality::integer),
+    nullif(json_item ->> 'completed_date','')::date, nullif(json_item ->> 'completed_time','')::time,
+    coalesce(json_item ->> 'date_visibility','inherit'), coalesce(json_item ->> 'time_visibility','inherit'),
+    case coalesce(json_item ->> 'source','Manual') when 'Manual' then 'manual' when 'Historical' then 'historical' when 'Automated' then 'automated' else null end,
+    nullif(trim(json_item ->> 'external_event_id'),''), batch_id
+  from jsonb_array_elements(payload) with ordinality as import_rows(json_item, ordinality)
   on conflict (external_event_id) where external_event_id is not null do nothing;
   get diagnostics inserted_count = row_count;
 
