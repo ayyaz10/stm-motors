@@ -40,6 +40,11 @@ describe('published report projection', () => {
     expect(item).not.toHaveProperty('internal_notes')
   })
 
+  test('private product deployment status is omitted from the public report payload', () => {
+    const [item] = mapPublishedRows([{ ...row(), deployment_status: 'live_verified' } as PublishedRow & { deployment_status: string }])
+    expect(item).not.toHaveProperty('deployment_status')
+  })
+
   test('display limits offer 5, 10, 20, All with editable section defaults', () => {
     expect(displayLimitOptions).toEqual([5, 10, 20, 'all'])
     expect(defaultPublicDisplayLimits).toEqual({ recent: 5, completed: 10, inProgress: 10, next: 5, milestones: 5, timeline: 10 })

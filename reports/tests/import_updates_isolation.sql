@@ -1,5 +1,5 @@
 -- Rollback-only Import Updates acceptance fixture.
--- Run after Reports migrations 001-008 in a disposable Reports-compatible DB.
+-- Run after Reports migrations 001-009 in a disposable Reports-compatible DB.
 begin;
 
 insert into auth.users (id, aud, role, email, encrypted_password, created_at, updated_at)
@@ -85,11 +85,12 @@ begin
 
   response := public.import_reporting_updates('[
     {"title":"Imported draft","summary":"A consistent price list is being prepared.","why_it_matters":"Customers can understand service costs.","category":"Platform Improvements","status":"next","notes":"Private import note.","external_event_id":"import-event-new"},
+    {"title":"Imported verified product status","summary":"A separate product status is supplied.","why_it_matters":"Deployment state stays independent from reporting state.","category":"Platform Improvements","status":"completed","deployment_status":"live_verified","external_event_id":"import-event-deployment-status"},
     {"title":"Duplicate published","summary":"Must remain unchanged.","why_it_matters":"Preserve the existing published item.","category":"Payments","status":"waiting","external_event_id":"import-event-published"},
     {"title":"Duplicate approved","summary":"Must remain unchanged.","why_it_matters":"Preserve the existing approved item.","category":"Payments","status":"waiting","external_event_id":"import-event-approved"},
     {"title":"Duplicate archived","summary":"Must remain unchanged.","why_it_matters":"Preserve the existing archived item.","category":"Monitoring","status":"waiting","external_event_id":"import-event-archived"}
   ]'::jsonb);
-  if (response->>'imported')::integer <> 1 or (response->>'skipped')::integer <> 3 then
+  if (response->>'imported')::integer <> 2 or (response->>'skipped')::integer <> 3 then
     raise exception 'Duplicate-aware import returned unexpected counts: %', response;
   end if;
 
@@ -98,9 +99,14 @@ begin
     select 1 from public.project_updates
     where external_event_id='import-event-new' and workflow_state='draft' and visibility='management'
       and source_type='manual' and not featured and internal_notes='Private import note.' and published_at is null
-      and json_import_batch_id=batch_id
+      and deployment_status='local' and json_import_batch_id=batch_id
   ) then raise exception 'Imported row did not retain Manual/Draft/management-visible defaults and private provenance'; end if;
-  if (select imported_count from public.reporting_import_batches where id=batch_id) <> 1
+  if not exists (
+    select 1 from public.project_updates
+    where external_event_id='import-event-deployment-status' and deployment_status='live_verified'
+      and workflow_state='draft' and source_type='manual' and published_at is null and json_import_batch_id=batch_id
+  ) then raise exception 'Import did not preserve its explicit product deployment status as a private Draft'; end if;
+  if (select imported_count from public.reporting_import_batches where id=batch_id) <> 2
     or (select owner_id from public.reporting_import_batches where id=batch_id) <> auth.uid() then
     raise exception 'Private import batch owner/count is incorrect';
   end if;
@@ -110,7 +116,7 @@ begin
   if exists (
     select 1 from information_schema.columns
     where table_schema='public' and table_name='published_project_report'
-      and column_name in ('internal_notes','source_type','source_repository','source_reference','json_import_batch_id')
+      and column_name in ('internal_notes','source_type','source_repository','source_reference','json_import_batch_id','deployment_status')
   ) then raise exception 'Private import metadata is exposed by the public view'; end if;
 
   if (select title from public.project_updates where external_event_id='import-event-published') <> 'Existing published event'
@@ -125,6 +131,7 @@ begin
   perform public.reports_ci_assert_import_rejected('[{"title":"Missing fields"}]'::jsonb);
   perform public.reports_ci_assert_import_rejected('[{"title":"Bad enum","summary":"A summary.","why_it_matters":"A reason.","category":"Unknown","status":"next"}]'::jsonb);
   perform public.reports_ci_assert_import_rejected('[{"title":"Bad status","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"active"}]'::jsonb);
+  perform public.reports_ci_assert_import_rejected('[{"title":"Bad deployment status","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"next","deployment_status":"published"}]'::jsonb);
   perform public.reports_ci_assert_import_rejected(jsonb_build_array(jsonb_build_object('title',repeat('x',141),'summary','A summary.','why_it_matters','A reason.','category','Payments','status','next')));
   perform public.reports_ci_assert_import_rejected('[{"title":"Bad date","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"completed","completed_date":"2026-02-30"}]'::jsonb);
   perform public.reports_ci_assert_import_rejected('[{"title":"Bad time","summary":"A summary.","why_it_matters":"A reason.","category":"Payments","status":"completed","completed_date":"2026-02-28","completed_time":"25:90"}]'::jsonb);

@@ -11,6 +11,7 @@ export const REPORT_CATEGORIES = [
 export type ImportStatus = 'completed' | 'in_progress' | 'next' | 'waiting'
 export type ImportSource = 'Manual' | 'Historical' | 'Automated' | 'Unclassified'
 export type ImportVisibility = 'inherit' | 'show' | 'hide'
+export type ImportDeploymentStatus = 'local' | 'in_development' | 'ready_for_deployment' | 'deployed' | 'live_verified'
 export type ImportUpdate = {
   title: string
   summary: string
@@ -24,6 +25,7 @@ export type ImportUpdate = {
   display_order?: number
   date_visibility?: ImportVisibility
   time_visibility?: ImportVisibility
+  deployment_status?: ImportDeploymentStatus
   source?: ImportSource
   notes?: string
   external_event_id?: string
@@ -35,9 +37,10 @@ export type ValidationResult = { updates: ImportUpdate[]; issues: ImportIssue[];
 const statuses: ImportStatus[] = ['completed', 'in_progress', 'next', 'waiting']
 const sources: ImportSource[] = ['Manual', 'Historical', 'Automated', 'Unclassified']
 const visibilities: ImportVisibility[] = ['inherit', 'show', 'hide']
+const deploymentStatuses: ImportDeploymentStatus[] = ['local', 'in_development', 'ready_for_deployment', 'deployed', 'live_verified']
 const fields = new Set([
   'title', 'summary', 'why_it_matters', 'category', 'status', 'completed_date', 'completed_time',
-  'highlight', 'featured', 'display_order', 'date_visibility', 'time_visibility', 'source', 'notes', 'external_event_id',
+  'highlight', 'featured', 'display_order', 'date_visibility', 'time_visibility', 'deployment_status', 'source', 'notes', 'external_event_id',
 ])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -92,6 +95,7 @@ export function validateImportJson(text: string): ValidationResult {
     if (candidate.highlight !== undefined && candidate.featured !== undefined && candidate.highlight !== candidate.featured) issue('Highlight and featured must use the same value when both are provided.')
     if (candidate.display_order !== undefined && (!Number.isInteger(candidate.display_order) || Number(candidate.display_order) < 0 || Number(candidate.display_order) > 2147483647)) issue('Display order must be a whole number of 0 or higher.')
     for (const key of ['date_visibility', 'time_visibility'] as const) if (candidate[key] !== undefined && (typeof candidate[key] !== 'string' || !visibilities.includes(candidate[key] as ImportVisibility))) issue(`${key.replaceAll('_', ' ')} must be inherit, show, or hide.`)
+    if (candidate.deployment_status !== undefined && (typeof candidate.deployment_status !== 'string' || !deploymentStatuses.includes(candidate.deployment_status as ImportDeploymentStatus))) issue('Deployment status must be local, in_development, ready_for_deployment, deployed, or live_verified.')
     if (candidate.source !== undefined && (typeof candidate.source !== 'string' || !sources.includes(candidate.source as ImportSource))) issue('Source must be Manual, Historical, Automated, or Unclassified.')
     if (typeof candidate.external_event_id === 'string') {
       const eventId = candidate.external_event_id.trim()
@@ -110,6 +114,7 @@ export function validateImportJson(text: string): ValidationResult {
         highlight: Boolean(candidate.highlight ?? candidate.featured ?? false), featured: Boolean(candidate.featured ?? candidate.highlight ?? false),
         display_order: candidate.display_order as number | undefined, date_visibility: (candidate.date_visibility as ImportVisibility | undefined) ?? 'inherit',
         time_visibility: (candidate.time_visibility as ImportVisibility | undefined) ?? 'inherit', source,
+        deployment_status: (candidate.deployment_status as ImportDeploymentStatus | undefined) ?? 'local',
         notes: (candidate.notes as string | undefined)?.trim() ?? '', external_event_id: (candidate.external_event_id as string | undefined)?.trim(),
       })
     }
@@ -118,4 +123,4 @@ export function validateImportJson(text: string): ValidationResult {
   return { updates, issues, inputCount: value.updates.length }
 }
 
-export const importExample = JSON.stringify({ updates: [{ title: 'Automated service pricing', summary: 'A more consistent pricing system is being prepared for labour, parts and vehicle-specific services.', why_it_matters: 'This will make customer pricing easier to manage as STM Motors grows.', category: 'Platform Improvements', status: 'next' }] }, null, 2)
+export const importExample = JSON.stringify({ updates: [{ title: 'Automated service pricing', summary: 'A more consistent pricing system is being prepared for labour, parts and vehicle-specific services.', why_it_matters: 'This will make customer pricing easier to manage as STM Motors grows.', category: 'Platform Improvements', status: 'next', deployment_status: 'local' }] }, null, 2)

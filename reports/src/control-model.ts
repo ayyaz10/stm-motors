@@ -5,6 +5,15 @@ export type DateTimeVisibility = 'inherit' | 'show' | 'hide'
 export type UpdateSource = 'historical' | 'automated' | 'manual' | 'test'
 export type UpdateSourceFilter = 'all' | UpdateSource | 'unclassified'
 export type PublicationFilter = 'all' | 'unpublished' | WorkflowState
+export type ProductDeploymentStatus = 'local' | 'in_development' | 'ready_for_deployment' | 'deployed' | 'live_verified'
+export type ProductDeploymentStatusFilter = 'all' | ProductDeploymentStatus
+export const productDeploymentStatuses: { value: ProductDeploymentStatus; label: string; tooltip: string }[] = [
+  { value: 'local', label: 'Local', tooltip: 'Implemented locally but not deployed.' },
+  { value: 'in_development', label: 'In Development', tooltip: 'Currently being implemented or changed.' },
+  { value: 'ready_for_deployment', label: 'Ready for Deployment', tooltip: 'Implementation is complete and ready to release.' },
+  { value: 'deployed', label: 'Deployed', tooltip: 'Released to the live environment, but not yet fully live-verified.' },
+  { value: 'live_verified', label: 'Live & Verified', tooltip: 'Deployed and confirmed working in the live environment.' },
+]
 export type VisibilityField = 'date_visibility' | 'time_visibility'
 export type VisibilityPatch = Partial<Pick<EditableUpdate, VisibilityField>>
 export type ControlAuthState = 'resolving' | 'signed_out' | 'denied' | 'owner'
@@ -29,6 +38,7 @@ export type EditableUpdate = {
   published_at: string | null
   date_visibility: DateTimeVisibility
   time_visibility: DateTimeVisibility
+  deployment_status: ProductDeploymentStatus
   source_type?: UpdateSource | null
   external_event_id?: string | null
   source_repository?: string | null
@@ -139,6 +149,14 @@ export function filterUpdatesByPublication(updates: EditableUpdate[], publicatio
   return updates.filter(update => update.workflow_state === publication)
 }
 
+export function filterUpdatesByDeploymentStatus(updates: EditableUpdate[], status: ProductDeploymentStatusFilter): EditableUpdate[] {
+  return status === 'all' ? updates : updates.filter(update => (update.deployment_status ?? 'local') === status)
+}
+
+export function eligibleDeploymentStatusUpdates(updates: EditableUpdate[]): EditableUpdate[] {
+  return updates.filter(update => update.source_type !== 'test')
+}
+
 export function isTestUpdate(update: EditableUpdate): boolean {
   return update.source_type === 'test'
 }
@@ -190,11 +208,21 @@ export function isOnlyVisibilityChange(previous: EditableUpdate | null, draft: P
   if (!previous) return false
   const contentKeys: (keyof EditableUpdate)[] = [
     'title', 'summary', 'why_it_matters', 'internal_notes', 'category', 'status', 'visibility',
+    'featured', 'priority', 'display_order', 'completed_at', 'completed_time', 'deployment_status',
+  ]
+  return !contentKeys.some(key => draft[key] !== previous[key])
+    && (draft.date_visibility !== previous.date_visibility || draft.time_visibility !== previous.time_visibility)
+}
+
+export function isOnlyPublicationIndependentChange(previous: EditableUpdate | null, draft: Partial<EditableUpdate>): boolean {
+  if (!previous) return false
+  const contentKeys: (keyof EditableUpdate)[] = [
+    'title', 'summary', 'why_it_matters', 'internal_notes', 'category', 'status', 'visibility',
     'featured', 'priority', 'display_order', 'completed_at', 'completed_time',
   ]
   const contentChanged = contentKeys.some(key => draft[key] !== previous[key])
-  const visibilityChanged = draft.date_visibility !== previous.date_visibility || draft.time_visibility !== previous.time_visibility
-  return !contentChanged && visibilityChanged
+  const independentChanged = draft.date_visibility !== previous.date_visibility || draft.time_visibility !== previous.time_visibility || draft.deployment_status !== previous.deployment_status
+  return !contentChanged && independentChanged
 }
 
 export function buildUpdateSavePayload(
@@ -203,19 +231,20 @@ export function buildUpdateSavePayload(
   defaultDisplayOrder: number,
   now = new Date(),
 ): Partial<EditableUpdate> & { updated_at: string } {
-  const visibilityOnly = isOnlyVisibilityChange(previous, draft)
-  const needsReview = Boolean(previous && !visibilityOnly && ['pending_approval', 'approved', 'published'].includes(previous.workflow_state))
+  const publicationIndependentOnly = isOnlyPublicationIndependentChange(previous, draft)
+  const needsReview = Boolean(previous && !publicationIndependentOnly && ['pending_approval', 'approved', 'published'].includes(previous.workflow_state))
   const completedAt = draft.status === 'completed'
     ? draft.completed_at ?? now.toISOString().slice(0, 10)
     : null
   return {
     ...draft,
     source_type: previous ? previous.source_type ?? draft.source_type ?? null : draft.source_type ?? 'manual',
-    workflow_state: needsReview ? 'draft' : visibilityOnly ? previous?.workflow_state : draft.workflow_state ?? 'draft',
-    published_at: needsReview ? null : visibilityOnly ? previous?.published_at ?? null : draft.published_at ?? null,
+    workflow_state: needsReview ? 'draft' : publicationIndependentOnly ? previous?.workflow_state : draft.workflow_state ?? 'draft',
+    published_at: needsReview ? null : publicationIndependentOnly ? previous?.published_at ?? null : draft.published_at ?? null,
     completed_time: draft.status === 'completed' ? draft.completed_time ?? null : null,
     date_visibility: draft.date_visibility ?? 'inherit',
     time_visibility: draft.time_visibility ?? 'inherit',
+    deployment_status: draft.deployment_status ?? previous?.deployment_status ?? 'local',
     completed_at: completedAt,
     display_order: draft.display_order ?? defaultDisplayOrder,
     updated_at: now.toISOString(),

@@ -11,7 +11,15 @@ describe('Reports JSON import validation', () => {
 
     expect(result.issues).toEqual([])
     expect(result.inputCount).toBe(1)
-    expect(result.updates[0]).toMatchObject({ source: 'Manual', featured: false, highlight: false, date_visibility: 'inherit', time_visibility: 'inherit' })
+    expect(result.updates[0]).toMatchObject({ source: 'Manual', featured: false, highlight: false, date_visibility: 'inherit', time_visibility: 'inherit', deployment_status: 'local' })
+  })
+
+  test('accepts product deployment values and rejects unsupported values', () => {
+    const valid = validateImportJson(JSON.stringify({ updates: [{ ...validUpdate, deployment_status: 'live_verified' }] }))
+    expect(valid.issues).toEqual([])
+    expect(valid.updates[0].deployment_status).toBe('live_verified')
+    const invalid = validateImportJson(JSON.stringify({ updates: [{ ...validUpdate, deployment_status: 'published' }] }))
+    expect(invalid.issues.map(issue => issue.message).join(' ')).toMatch(/Deployment status must be local/)
   })
 
   test('reports malformed JSON, wrong root shape, and missing update list', () => {
@@ -61,6 +69,6 @@ describe('Reports JSON import validation', () => {
   })
 
   test('provides the one-click example in the accepted format', () => {
-    expect(JSON.parse(importExample)).toMatchObject({ updates: [expect.objectContaining({ category: 'Platform Improvements', status: 'next' })] })
+    expect(JSON.parse(importExample)).toMatchObject({ updates: [expect.objectContaining({ category: 'Platform Improvements', status: 'next', deployment_status: 'local' })] })
   })
 })

@@ -99,10 +99,10 @@ jobs:
       - name: Prepare disposable Reports database
         run: psql -v ON_ERROR_STOP=1 -q -f reports/tests/import_updates_ci_bootstrap.sql
 
-      - name: Apply Reports baseline and Import Updates migration
+      - name: Apply Reports migrations 001–009 to disposable DB
         run: |
           set -euo pipefail
-          for migration in reports/migrations/00[1-8]_*.sql; do
+          for migration in reports/migrations/00[1-9]_*.sql; do
             psql -v ON_ERROR_STOP=1 -q -f "$migration" >/dev/null
             echo "Applied disposable Reports migration $(basename "$migration")."
           done

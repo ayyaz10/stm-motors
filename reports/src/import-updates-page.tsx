@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Clipboard, FileCheck2, RotateCcw } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { importExample, validateImportJson, type ImportUpdate, type ValidationResult } from './import-updates'
+import { productDeploymentStatuses } from './control-model'
 
 type Props = {
   client: SupabaseClient
@@ -62,6 +63,7 @@ export function ImportUpdatesPage({ client, existingEventIds, onImported, onToas
       ...(update.completed_time ? { completed_time: update.completed_time } : {}),
       featured: update.featured, ...(update.display_order !== undefined ? { display_order: update.display_order } : {}),
       date_visibility: update.date_visibility, time_visibility: update.time_visibility,
+      deployment_status: update.deployment_status ?? 'local',
       source: update.source, notes: update.notes ?? '', ...(update.external_event_id ? { external_event_id: update.external_event_id } : {}),
     }))
     try {
@@ -111,6 +113,6 @@ function ImportPreviewCard({ update, duplicate }: { update: ImportUpdate; duplic
   return <article className={`update-card import-preview-card ${update.featured ? 'featured-card' : ''} ${duplicate ? 'is-duplicate' : ''}`}>
     <div className="public-card-labels">{update.featured && <span className="feature-label">HIGHLIGHT</span>}<span className="category-label">{update.category}</span><span className={`public-work-status ${update.status}`}>{update.status.replaceAll('_',' ')}</span></div>
     <h3>{update.title}</h3><p>{update.summary}</p><div className="why"><span>WHY IT MATTERS</span>{update.why_it_matters}</div>
-    <div className="import-preview-meta"><span>Source: {update.source ?? 'Manual'}</span><span>{update.featured ? 'Highlight' : 'Normal'}</span>{dateLabel && <span>{dateLabel}</span>}{duplicate && <strong>Duplicate · will skip</strong>}</div>
+    <div className="import-preview-meta"><span>Source: {update.source ?? 'Manual'}</span><span>{update.featured ? 'Highlight' : 'Normal'}</span><span>Product status: {productDeploymentStatuses.find(status => status.value === (update.deployment_status ?? 'local'))?.label ?? 'Local'}</span>{dateLabel && <span>{dateLabel}</span>}{duplicate && <strong>Duplicate · will skip</strong>}</div>
   </article>
 }

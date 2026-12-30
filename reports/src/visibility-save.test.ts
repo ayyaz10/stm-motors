@@ -5,7 +5,7 @@ const update: EditableUpdate = {
   id: 'update-1', title: 'Published update', summary: 'Summary', why_it_matters: '', internal_notes: '', category: 'Platform',
   status: 'completed', workflow_state: 'published', visibility: 'management', featured: true, display_order: 1,
   created_at: '2026-12-27T10:00:00Z', completed_at: '2026-12-27', completed_time: '14:35:00', published_at: '2026-12-27T11:00:00Z',
-  date_visibility: 'inherit', time_visibility: 'hide', source_type: 'manual',
+  date_visibility: 'inherit', time_visibility: 'hide', deployment_status: 'local', source_type: 'manual',
 }
 
 describe('individual update visibility persistence', () => {

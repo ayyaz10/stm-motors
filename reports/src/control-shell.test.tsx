@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { BulkWorkflowActions, ControlShell, RowWorkflowActions, ToastViewport, UpdateStateLabels, UpdateVisibilityControls, type ReportToast } from './control-shell'
+import { BulkWorkflowActions, ControlShell, ProductDeploymentControl, RowWorkflowActions, ToastViewport, UpdateStateLabels, UpdateVisibilityControls, type ReportToast } from './control-shell'
 import type { EditableUpdate } from './control-model'
 
 const workflowUpdate = (id: string, workflow_state: EditableUpdate['workflow_state'], source_type: EditableUpdate['source_type'] = 'manual'): EditableUpdate => ({
   id, title: `Update ${id}`, summary: 'Summary', why_it_matters: '', internal_notes: '', category: 'Platform Improvements', status: 'in_progress', workflow_state,
   visibility: 'management', featured: false, display_order: 1, created_at: '2026-12-27T10:00:00Z', completed_at: null, completed_time: null,
-  published_at: null, date_visibility: 'inherit', time_visibility: 'inherit', source_type,
+  published_at: null, date_visibility: 'inherit', time_visibility: 'inherit', deployment_status: 'local', source_type,
 })
 
 describe('Reports owner dashboard shell', () => {
@@ -100,6 +100,18 @@ describe('Reports owner dashboard shell', () => {
     render(<RowWorkflowActions update={workflowUpdate('test', 'approved', 'test')} onAction={jest.fn()}/> )
     expect(screen.queryByRole('button', { name: /Publish/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Archive/ })).not.toBeInTheDocument()
+  })
+
+  test('product status control is accessible and offers each supported value with a tooltip', () => {
+    const onChange = jest.fn()
+    render(<ProductDeploymentControl title="Published update" value="ready_for_deployment" onChange={onChange}/> )
+
+    const control = screen.getByRole('combobox', { name: 'Product status for Published update' })
+    expect(control).toHaveValue('ready_for_deployment')
+    expect(control).toHaveAttribute('title', 'Implementation is complete and ready to release.')
+    expect(within(control).getAllByRole('option')).toHaveLength(5)
+    fireEvent.change(control, { target: { value: 'deployed' } })
+    expect(onChange).toHaveBeenCalledWith('deployed')
   })
 })
 

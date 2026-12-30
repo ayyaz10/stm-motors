@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { BarChart3, CircleHelp, FileJson, Flag, LayoutDashboard, LogOut, Menu, MonitorPlay, Settings2, X } from 'lucide-react'
-import { canApplyUpdateAction, eligibleActionCounts, workflowActionLabel, workflowActions, type DateTimeVisibility, type EditableUpdate, type UpdateAction, type VisibilityField } from './control-model'
+import { canApplyUpdateAction, eligibleActionCounts, productDeploymentStatuses, workflowActionLabel, workflowActions, type DateTimeVisibility, type EditableUpdate, type ProductDeploymentStatus, type UpdateAction, type VisibilityField } from './control-model'
 import { readableForeground } from './accent-contrast'
 
 export type ReportToast = { id: number; message: string; kind: 'success' | 'error' | 'info' }
@@ -36,6 +36,21 @@ export function UpdateVisibilityControls({ title, date, time, disabled, onChange
     {control('date', 'date_visibility', date)}
     {control('time', 'time_visibility', time)}
   </div>
+}
+
+export function ProductDeploymentControl({ title, value, disabled, onChange }: {
+  title: string
+  value: ProductDeploymentStatus
+  disabled?: boolean
+  onChange: (value: ProductDeploymentStatus) => void
+}) {
+  const current = productDeploymentStatuses.find(status => status.value === value) ?? productDeploymentStatuses[0]
+  return <label className="product-status-control" title={current.tooltip}>
+    <span>Product status</span>
+    <select aria-label={`Product status for ${title}`} title={current.tooltip} value={value} disabled={disabled} onChange={event => onChange(event.target.value as ProductDeploymentStatus)}>
+      {productDeploymentStatuses.map(status => <option key={status.value} value={status.value} title={status.tooltip}>{status.label}</option>)}
+    </select>
+  </label>
 }
 
 export function RowWorkflowActions({ update, onAction }: { update: EditableUpdate; onAction: (action: UpdateAction) => void }) {

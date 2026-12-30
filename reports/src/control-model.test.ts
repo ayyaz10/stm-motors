@@ -1,10 +1,10 @@
-import { buildUpdateSavePayload, buildVisibilityBulkPatch, canApplyUpdateAction, controlScreen, eligibleActionCounts, eligibleTestArchive, eligibleTestDeletion, eligibleUpdates, filterUpdatesByPublication, filterUpdatesBySource, isOnlyVisibilityChange, ownerUpdateTimestamps, removeSelectedUpdates, resolvesVisible, selectVisibleUpdates, testDeletionConfirmation, toggleUpdateSelection, updateSourceLabel, workflowActionLabel, workflowActions, workflowConfirmationMessage, workflowTargetState, type EditableUpdate } from './control-model'
+import { buildUpdateSavePayload, buildVisibilityBulkPatch, canApplyUpdateAction, controlScreen, eligibleDeploymentStatusUpdates, eligibleActionCounts, eligibleTestArchive, eligibleTestDeletion, eligibleUpdates, filterUpdatesByDeploymentStatus, filterUpdatesByPublication, filterUpdatesBySource, isOnlyPublicationIndependentChange, isOnlyVisibilityChange, ownerUpdateTimestamps, productDeploymentStatuses, removeSelectedUpdates, resolvesVisible, selectVisibleUpdates, testDeletionConfirmation, toggleUpdateSelection, updateSourceLabel, workflowActionLabel, workflowActions, workflowConfirmationMessage, workflowTargetState, type EditableUpdate } from './control-model'
 import { mapPublishedRows } from './report-model'
 
 const update = (id: string, overrides: Partial<EditableUpdate> = {}): EditableUpdate => ({
   id, title: `Update ${id}`, summary: `Summary for ${id}`, why_it_matters: `Impact for ${id}`, internal_notes: 'Owner only',
   category: 'Customer Experience', status: 'in_progress', workflow_state: 'draft', visibility: 'management', featured: false,
-  priority: 0, display_order: 1, created_at: '2026-12-27T10:00:00Z', completed_at: null, completed_time: null, published_at: null, date_visibility: 'inherit', time_visibility: 'inherit',
+  priority: 0, display_order: 1, created_at: '2026-12-27T10:00:00Z', completed_at: null, completed_time: null, published_at: null, date_visibility: 'inherit', time_visibility: 'inherit', deployment_status: 'local',
   ...overrides,
 })
 
@@ -155,6 +155,28 @@ describe('control update selection and actions', () => {
   })
 })
 
+describe('private product deployment status', () => {
+  test('filters product status in combination with source and publication state', () => {
+    const items = [
+      update('deployed', { deployment_status: 'deployed', workflow_state: 'published', source_type: 'manual' }),
+      update('local', { deployment_status: 'local', workflow_state: 'draft', source_type: 'manual' }),
+      update('test', { deployment_status: 'deployed', workflow_state: 'published', source_type: 'test' }),
+    ]
+    expect(filterUpdatesByDeploymentStatus(filterUpdatesByPublication(filterUpdatesBySource(items, 'manual'), 'published'), 'deployed').map(item => item.id)).toEqual(['deployed'])
+    expect(filterUpdatesByDeploymentStatus([update('legacy', { deployment_status: undefined })], 'local')).toHaveLength(1)
+  })
+
+  test('bulk eligibility skips Test records while keeping other workflow states eligible', () => {
+    expect(eligibleDeploymentStatusUpdates([update('draft'), update('test', { source_type: 'test' }), update('published', { workflow_state: 'published' })]).map(item => item.id)).toEqual(['draft', 'published'])
+  })
+
+  test('exposes the five product values with labels and tooltips', () => {
+    expect(productDeploymentStatuses.map(status => status.value)).toEqual(['local', 'in_development', 'ready_for_deployment', 'deployed', 'live_verified'])
+    expect(productDeploymentStatuses.map(status => status.label)).toEqual(['Local', 'In Development', 'Ready for Deployment', 'Deployed', 'Live & Verified'])
+    expect(productDeploymentStatuses.every(status => status.tooltip.length > 0)).toBe(true)
+  })
+})
+
 describe('control update editor', () => {
   test('saves edited management wording, category, status, and completion date', () => {
     const previous = update('one')
@@ -202,6 +224,13 @@ describe('control update editor', () => {
     const contentDraft = { ...visibilityDraft, summary: 'Content changed too.' }
     expect(isOnlyVisibilityChange(previous, contentDraft)).toBe(false)
     expect(buildUpdateSavePayload(contentDraft, previous, 0)).toMatchObject({ workflow_state: 'draft', published_at: null })
+  })
+
+  test.each(['draft', 'pending_approval', 'approved', 'published', 'archived'] as const)('product status-only edits preserve %s publication state', workflow_state => {
+    const previous = update('product-status', { workflow_state, published_at: workflow_state === 'published' ? '2026-12-27T12:00:00Z' : null })
+    const statusDraft = { ...previous, deployment_status: 'deployed' as const }
+    expect(isOnlyPublicationIndependentChange(previous, statusDraft)).toBe(true)
+    expect(buildUpdateSavePayload(statusDraft, previous, 0)).toMatchObject({ deployment_status: 'deployed', workflow_state, published_at: previous.published_at })
   })
 })
 
