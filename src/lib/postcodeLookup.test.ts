@@ -1,4 +1,8 @@
 import { checkPostcodeCoverage, lookupPostcode } from "./postcodeLookup";
+import { isServiceablePostcode } from "./serviceAreas";
+
+jest.mock("./serviceAreas", () => ({ isServiceablePostcode: jest.fn() }));
+const serviceable = jest.mocked(isServiceablePostcode);
 
 const response = (status: number, body: unknown) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
@@ -10,6 +14,7 @@ describe("postcode directory and coverage outcomes", () => {
     ["CF10 1EP", "Wales"],
     ["BT1 5GS", "Northern Ireland"],
   ])("covers %s in %s", async (postcode, country) => {
+    serviceable.mockResolvedValue(true);
     const fetcher = jest.fn().mockResolvedValue(
       response(200, { status: 200, result: { postcode, country } }),
     );
@@ -33,12 +38,23 @@ describe("postcode directory and coverage outcomes", () => {
   });
 
   it("distinguishes a valid postcode outside coverage", async () => {
+    serviceable.mockResolvedValue(false);
     const fetcher = jest.fn().mockResolvedValue(
-      response(200, { status: 200, result: { postcode: "JE2 3QA", country: "Channel Islands" } }),
+      response(200, { status: 200, result: { postcode: "KY1 2ZZ", country: "Scotland" } }),
     );
     await expect(checkPostcodeCoverage("JE2 3QA", fetcher)).resolves.toMatchObject({
       status: "outside-coverage",
       postcode: "JE2 3QA",
+    });
+  });
+
+  it("uses rules rather than country membership for UK coverage", async () => {
+    serviceable.mockResolvedValue(false);
+    const fetcher = jest.fn().mockResolvedValue(
+      response(200, { status: 200, result: { postcode: "M1 1AE", country: "England" } }),
+    );
+    await expect(checkPostcodeCoverage("M1 1AE", fetcher)).resolves.toMatchObject({
+      status: "outside-coverage",
     });
   });
 

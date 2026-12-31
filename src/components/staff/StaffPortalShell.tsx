@@ -4,6 +4,7 @@ import {
   Gauge,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Menu,
   UserCog,
   Users,
@@ -27,6 +28,7 @@ const staffPortalNavItems: StaffPortalNavItem[] = [
   { href: "/marketplace/enquiries", label: "Enquiries", roles: ["admin", "ops"], icon: ClipboardCheck },
   { href: "/operations/jobs", label: "Job assignment", roles: ["admin", "ops"], icon: UserCog },
   { href: "/operations/job-progress", label: "Job progress", roles: ["admin", "ops"], icon: Gauge },
+  { href: "/admin/service-areas", label: "Service areas", roles: ["admin"], icon: MapPin },
   { href: "/mechanic/jobs", label: "Mechanic jobs", roles: ["admin", "mechanic"], icon: Wrench },
   { href: "/staff", label: "Staff", roles: ["admin"], icon: Users },
 ];

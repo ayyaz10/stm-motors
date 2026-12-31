@@ -1,4 +1,5 @@
 import { formatPostcode, validatePostcode } from "./ukPostcode";
+import { isServiceablePostcode } from "./serviceAreas";
 
 export type PostcodeDirectoryResult =
   | { status: "found"; postcode: string; country: string }
@@ -10,13 +11,6 @@ export type PostcodeCoverageResult =
   | { status: "not-found"; postcode: string }
   | { status: "outside-coverage"; postcode: string; country: string }
   | { status: "error"; postcode: string };
-
-const COVERED_UK_COUNTRIES = new Set([
-  "england",
-  "scotland",
-  "wales",
-  "northern ireland",
-]);
 
 interface PostcodesIoResponse {
   status?: number;
@@ -63,7 +57,7 @@ export async function lookupPostcode(
   }
 }
 
-/** Check directory existence separately from STM Motors' UK-wide coverage rule. */
+/** Check directory existence separately from the centrally configured STM service area. */
 export async function checkPostcodeCoverage(
   value: string,
   fetcher: typeof fetch = fetch,
@@ -71,7 +65,7 @@ export async function checkPostcodeCoverage(
   const result = await lookupPostcode(value, fetcher);
   if (result.status !== "found") return result;
 
-  return COVERED_UK_COUNTRIES.has(result.country.toLocaleLowerCase("en-GB"))
+  return await isServiceablePostcode(result.postcode)
     ? { ...result, status: "covered" }
     : { ...result, status: "outside-coverage" };
 }

@@ -647,6 +647,23 @@ Deno.serve(async (request) => {
     );
   }
 
+  const { data: serviceablePostcode, error: serviceAreaError } = await adminClient.rpc(
+    "is_serviceable_postcode",
+    { p_postcode: sanitizedPayload.postcode },
+  );
+  if (serviceAreaError) {
+    return jsonResponse(
+      { success: false, error: "Service-area validation is temporarily unavailable. Please try again." },
+      503,
+    );
+  }
+  if (serviceablePostcode !== true) {
+    return jsonResponse(
+      { success: false, error: "We're not currently covering this area." },
+      400,
+    );
+  }
+
   try {
     const requestHash = await buildBookingRequestHash(sanitizedPayload);
     const submissionState = await acquireSubmissionRequest(

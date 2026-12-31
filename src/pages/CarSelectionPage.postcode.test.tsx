@@ -3,6 +3,9 @@ import type { Dispatch, SetStateAction } from "react";
 import type { BookingAvailabilityState } from "../lib/availability";
 import CarSelectionPage from "./CarSelectionPage";
 import { createHomepageQuoteHandoff } from "../lib/homepageQuoteHandoff";
+import { isServiceablePostcode } from "../lib/serviceAreas";
+
+jest.mock("../lib/serviceAreas", () => ({ isServiceablePostcode: jest.fn() }));
 
 type MockPlateFormData = { registration: string; postcode: string };
 type MockPlateFormProps = {
@@ -57,6 +60,7 @@ const directoryResponse = (postcode: string, country = "Scotland") => ({
 
 describe("booking postcode coverage gate", () => {
   beforeEach(() => {
+    jest.mocked(isServiceablePostcode).mockResolvedValue(true);
     window.sessionStorage.clear();
     window.localStorage.clear();
     window.history.replaceState({}, "", "/book");
@@ -165,9 +169,10 @@ describe("booking postcode coverage gate", () => {
     expect(screen.queryByText("We don’t currently cover this postcode.")).not.toBeInTheDocument();
   });
 
-  test("shows the coverage message for a valid postcode outside the UK-wide service area", async () => {
-    (globalThis.fetch as jest.Mock).mockResolvedValue(directoryResponse("JE2 3QA", "Channel Islands"));
-    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "JE2 3QA" });
+  test("shows the coverage message for a valid postcode outside configured service sectors", async () => {
+    jest.mocked(isServiceablePostcode).mockResolvedValue(false);
+    (globalThis.fetch as jest.Mock).mockResolvedValue(directoryResponse("KY6 3ZZ", "Scotland"));
+    createHomepageQuoteHandoff({ registration: "AB12CDE", postcode: "KY6 3ZZ" });
     render(<CarSelectionPage />);
 
     expect(await screen.findByText("We don’t currently cover this postcode.")).toBeInTheDocument();
