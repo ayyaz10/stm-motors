@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Clipboard, FileCheck2, RotateCcw } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { importExample, validateImportJson, type ImportUpdate, type ValidationResult } from './import-updates'
@@ -17,6 +17,7 @@ export function ImportUpdatesPage({ client, existingEventIds, onImported, onToas
   const [validation, setValidation] = useState<ValidationResult | null>(null)
   const [duplicates, setDuplicates] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
+  const importInProgress = useRef(false)
   const [result, setResult] = useState<{ imported: number; skipped: number } | null>(null)
   const existingIds = useMemo(() => new Set(existingEventIds), [existingEventIds])
   const validUpdates = validation && validation.issues.length === 0 ? validation.updates : []
@@ -54,7 +55,8 @@ export function ImportUpdatesPage({ client, existingEventIds, onImported, onToas
   const clear = () => { setJson(''); setValidation(null); setDuplicates(new Set()); setResult(null) }
 
   const importDrafts = async () => {
-    if (!newUpdates.length || validation?.issues.length) return
+    if (importInProgress.current || !newUpdates.length || validation?.issues.length) return
+    importInProgress.current = true
     setBusy(true)
     const payload = newUpdates.map(update => ({
       title: update.title, summary: update.summary, why_it_matters: update.why_it_matters,
@@ -68,8 +70,12 @@ export function ImportUpdatesPage({ client, existingEventIds, onImported, onToas
     }))
     try {
       const { data, error } = await client.rpc('import_reporting_updates', { payload })
-      if (error || !data || typeof data.imported !== 'number') {
-        onToast('No updates were imported. Please try again or contact your Reports administrator.', 'error')
+      if (error) {
+        onToast(importErrorMessage(error.code), 'error')
+        return
+      }
+      if (!data || typeof data.imported !== 'number') {
+        onToast('The import response was incomplete. Please retry; if the issue continues, contact your Reports administrator.', 'error')
         return
       }
       const imported = data.imported as number
@@ -78,8 +84,9 @@ export function ImportUpdatesPage({ client, existingEventIds, onImported, onToas
       onToast(imported ? `${imported} ${imported === 1 ? 'update' : 'updates'} imported as drafts.` : 'No updates were imported. Duplicate event IDs were skipped.', imported ? 'success' : 'info')
       try { await onImported() } catch { onToast('The import completed, but the updates list could not be refreshed.', 'info') }
     } catch {
-      onToast('No updates were imported. Please try again or contact your Reports administrator.', 'error')
+      onToast('The import could not be completed. Check your connection and retry; if the issue continues, contact your Reports administrator.', 'error')
     } finally {
+      importInProgress.current = false
       setBusy(false)
     }
   }
@@ -106,6 +113,12 @@ export function ImportUpdatesPage({ client, existingEventIds, onImported, onToas
       <p className="import-safety-copy">All updates will remain Drafts. Duplicate event IDs are skipped, and the import is saved as one transaction.</p>
     </section>}
   </main>
+}
+
+function importErrorMessage(code?: string) {
+  if (code === '42501') return 'Your Reports owner session could not be verified. Sign in again and retry.'
+  if (code === '22023' || code === '23514') return 'The import was rejected. Review the update fields and try again.'
+  return 'The import failed. Please retry; if the issue continues, contact your Reports administrator.'
 }
 
 function ImportPreviewCard({ update, duplicate }: { update: ImportUpdate; duplicate: boolean }) {

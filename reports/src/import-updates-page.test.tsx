@@ -47,10 +47,10 @@ describe('Reports Import Updates page', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 
-  test('copies the ready-to-use example and reports a friendly import failure', async () => {
+  test('copies the ready-to-use example and maps validation failures to a safe message', async () => {
     const writeText = jest.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-    const rpc = jest.fn().mockResolvedValue({ data: null, error: { message: 'database failure' } })
+    const rpc = jest.fn().mockResolvedValue({ data: null, error: { code: '22023', message: 'unsupported import field; private SQL detail' } })
     const client = { rpc } as unknown as SupabaseClient
     const onToast = jest.fn()
     render(<ImportUpdatesPage client={client} existingEventIds={[]} onImported={jest.fn()} onToast={onToast} onReviewDrafts={jest.fn()}/> )
@@ -61,6 +61,33 @@ describe('Reports Import Updates page', () => {
     fireEvent.change(screen.getByLabelText('Updates in JSON format'), { target: { value: json } })
     fireEvent.click(screen.getByRole('button', { name: /Validate JSON/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Import 1 update as drafts' }))
-    await waitFor(() => expect(onToast).toHaveBeenCalledWith('No updates were imported. Please try again or contact your Reports administrator.', 'error'))
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith('The import was rejected. Review the update fields and try again.', 'error'))
+    expect(onToast).not.toHaveBeenCalledWith(expect.stringContaining('private SQL detail'), 'error')
+  })
+
+  test('shows an owner-session message for authorization failures', async () => {
+    const rpc = jest.fn().mockResolvedValue({ data: null, error: { code: '42501', message: 'reporting owner access required' } })
+    const client = { rpc } as unknown as SupabaseClient
+    const onToast = jest.fn()
+    render(<ImportUpdatesPage client={client} existingEventIds={[]} onImported={jest.fn()} onToast={onToast} onReviewDrafts={jest.fn()}/> )
+    fireEvent.change(screen.getByLabelText('Updates in JSON format'), { target: { value: json } })
+    fireEvent.click(screen.getByRole('button', { name: /Validate JSON/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 1 update as drafts' }))
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith('Your Reports owner session could not be verified. Sign in again and retry.', 'error'))
+  })
+
+  test('prevents duplicate RPC calls while one import is in progress', async () => {
+    let resolveImport: (value: { data: { imported: number; skipped: number }; error: null }) => void = () => undefined
+    const rpc = jest.fn().mockReturnValue(new Promise(resolve => { resolveImport = resolve }))
+    const client = { rpc } as unknown as SupabaseClient
+    render(<ImportUpdatesPage client={client} existingEventIds={[]} onImported={jest.fn()} onToast={jest.fn()} onReviewDrafts={jest.fn()}/> )
+    fireEvent.change(screen.getByLabelText('Updates in JSON format'), { target: { value: json } })
+    fireEvent.click(screen.getByRole('button', { name: /Validate JSON/ }))
+    const importButton = await screen.findByRole('button', { name: 'Import 1 update as drafts' })
+    fireEvent.click(importButton)
+    fireEvent.click(importButton)
+    expect(rpc).toHaveBeenCalledTimes(1)
+    resolveImport({ data: { imported: 1, skipped: 0 }, error: null })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Review drafts' })).toBeInTheDocument())
   })
 })
