@@ -14,12 +14,18 @@ describe('Reports JSON import validation', () => {
     expect(result.updates[0]).toMatchObject({ source: 'Manual', featured: false, highlight: false, date_visibility: 'inherit', time_visibility: 'inherit', deployment_status: 'local' })
   })
 
-  test('accepts product deployment values and rejects unsupported values', () => {
-    const valid = validateImportJson(JSON.stringify({ updates: [{ ...validUpdate, deployment_status: 'live_verified' }] }))
-    expect(valid.issues).toEqual([])
-    expect(valid.updates[0].deployment_status).toBe('live_verified')
-    const invalid = validateImportJson(JSON.stringify({ updates: [{ ...validUpdate, deployment_status: 'published' }] }))
-    expect(invalid.issues.map(issue => issue.message).join(' ')).toMatch(/Deployment status must be local/)
+  test.each(['local', 'in_development', 'ready_for_deployment', 'deployed', 'live_verified'] as const)(
+    'accepts deployment_status %s', deployment_status => {
+      const result = validateImportJson(JSON.stringify({ updates: [{ ...validUpdate, deployment_status }] }))
+      expect(result.issues).toEqual([])
+      expect(result.updates[0].deployment_status).toBe(deployment_status)
+    },
+  )
+
+  test.each(['unknown', '', 42, null, false] as const)('rejects invalid deployment_status %p', deployment_status => {
+    const result = validateImportJson(JSON.stringify({ updates: [{ ...validUpdate, deployment_status }] }))
+    expect(result.issues.map(issue => issue.message).join(' ')).toMatch(/Deployment status must be local/)
+    expect(result.updates).toEqual([])
   })
 
   test('reports malformed JSON, wrong root shape, and missing update list', () => {

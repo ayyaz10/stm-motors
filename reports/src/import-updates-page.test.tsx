@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ImportUpdatesPage } from './import-updates-page'
 
-const json = JSON.stringify({ updates: [{ title: 'Pricing update', summary: 'A clear service price list is being prepared.', why_it_matters: 'It will help customers understand service costs.', category: 'Platform Improvements', status: 'next', external_event_id: 'report-event-003' }] })
+const json = JSON.stringify({ updates: [{ title: 'Pricing update', summary: 'A clear service price list is being prepared.', why_it_matters: 'It will help customers understand service costs.', category: 'Platform Improvements', status: 'next', deployment_status: 'ready_for_deployment', external_event_id: 'report-event-003' }] })
 
 describe('Reports Import Updates page', () => {
   test('validates, previews drafts, skips known duplicates, imports and offers Review drafts', async () => {
@@ -22,12 +22,13 @@ describe('Reports Import Updates page', () => {
     expect(screen.queryByText('Review the drafts')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Validate JSON/ }))
     expect(await screen.findByText('Review the drafts')).toBeInTheDocument()
+    expect(screen.getByText('Product status: Ready for Deployment')).toBeInTheDocument()
 
     // A fresh payload without a prior duplicate is imported through the owner-only RPC.
     fireEvent.change(screen.getByLabelText('Updates in JSON format'), { target: { value: json.replace('report-event-003', 'report-event-004') } })
     fireEvent.click(screen.getByRole('button', { name: /Validate JSON/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Import 1 update as drafts' }))
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith('import_reporting_updates', { payload: [expect.objectContaining({ source: 'Manual', external_event_id: 'report-event-004' })] }))
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('import_reporting_updates', { payload: [expect.objectContaining({ source: 'Manual', deployment_status: 'ready_for_deployment', external_event_id: 'report-event-004' })] }))
     expect(onImported).toHaveBeenCalledTimes(1)
     expect(onToast).toHaveBeenCalledWith('1 update imported as drafts.', 'success')
     fireEvent.click(screen.getByRole('button', { name: 'Review drafts' }))

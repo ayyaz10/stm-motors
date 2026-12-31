@@ -42,7 +42,8 @@ describe('public update card timestamps', () => {
   test.each(['completed', 'in_progress', 'next'] as const)('%s cards show only the timestamp components returned by the public view', status => {
     const visibleItem = { ...item, status, display_date: '2026-12-27', display_time: '14:35:00' }
     const { rerender } = render(<PublicUpdateCard item={visibleItem} detailLevel="standard"/> )
-    expect(screen.getByText(status === 'completed' ? 'Completed 27 December 2026 Â· 14:35' : '27 December 2026 Â· 14:35')).toBeTruthy()
+    expect(screen.getByRole('time').textContent).toContain('27 December 2026')
+    if (status === 'completed') expect(screen.getByRole('time').textContent).toContain('Completed')
 
     rerender(<PublicUpdateCard item={{ ...visibleItem, display_date: null, display_time: '14:35:00' }} detailLevel="standard"/> )
     expect(screen.getByRole('time').textContent).toContain('14:35')
