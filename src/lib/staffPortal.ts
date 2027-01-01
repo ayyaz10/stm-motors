@@ -11,6 +11,7 @@ export const STAFF_PORTAL_ROUTES = {
   operationsJobs: "/operations/jobs",
   operationsProgress: "/operations/job-progress",
   operationsApplications: "/operations/mechanic-applications",
+  serviceAreas: "/admin/service-areas",
   mechanicJobs: "/mechanic/jobs",
   mechanicOverview: "/mechanic/job-overview",
   mechanicChecklist: "/mechanic/checklist",
@@ -27,6 +28,7 @@ const reviewRoles: StaffRole[] = ["admin", "ops", "mechanic"];
 export function allowedRolesForStaffRoute(pathname: string): StaffRole[] | null {
   if (pathname === STAFF_PORTAL_ROUTES.dashboard) return reviewRoles;
   if (pathname === STAFF_PORTAL_ROUTES.staff) return ["admin"];
+  if (pathname === STAFF_PORTAL_ROUTES.serviceAreas) return ["admin"];
   if (pathname.startsWith("/marketplace/")) return marketplaceRoles;
   if (pathname.startsWith("/operations/")) return operationsRoles;
   if (pathname === STAFF_PORTAL_ROUTES.mechanicJobs) return ["admin", "mechanic"];

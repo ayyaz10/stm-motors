@@ -35,6 +35,7 @@ import MarketplaceStaffAdminPage from "./pages/marketplace/admin/MarketplaceStaf
 import StaffMechanicInvitePage from "./pages/staff/StaffMechanicInvitePage";
 import StaffPortalDashboardPage from "./pages/staff/StaffPortalDashboardPage";
 import StaffPortalLoginPage from "./pages/staff/StaffPortalLoginPage";
+import ServiceAreasPage from "./pages/staff/ServiceAreasPage";
 
 function AccessNotice({ title, message, action }: { title: string; message: string; action?: { label: string; run: () => void } }) {
   return <main className="flex min-h-[75vh] items-center justify-center bg-slate-100 px-5"><section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-sm"><h1 className="text-2xl font-bold">{title}</h1><p className="mt-3 text-sm leading-6 text-slate-600">{message}</p>{action ? <button type="button" onClick={action.run} className="mt-6 rounded-xl bg-[#1c69d4] px-5 py-3 font-semibold text-white">{action.label}</button> : null}</section></main>;
@@ -145,6 +146,7 @@ function StaffApp() {
   let content: ReactNode;
 
   if (pathname === STAFF_PORTAL_ROUTES.dashboard) content = <StaffPortalDashboardPage role={profile.role} name={displayName} />;
+  else if (pathname === STAFF_PORTAL_ROUTES.serviceAreas) content = <ServiceAreasPage />;
   else if (pathname === STAFF_PORTAL_ROUTES.marketplaceVehicles) content = <MarketplaceListingsAdminPage />;
   else if (pathname === STAFF_PORTAL_ROUTES.marketplaceVehicleNew) content = <MarketplaceListingEditorPage userId={session.user.id} />;
   else if (/^\/marketplace\/vehicles\/[0-9a-f-]+\/edit$/i.test(pathname)) content = <MarketplaceListingEditorPage listingId={pathname.split("/")[3]} userId={session.user.id} />;

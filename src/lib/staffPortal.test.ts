@@ -34,6 +34,9 @@ describe("staff portal routing and permissions", () => {
 
   test("enforces the requested role matrix", () => {
     expect(canAccessStaffRoute("admin", "/staff")).toBe(true);
+    expect(canAccessStaffRoute("admin", "/admin/service-areas")).toBe(true);
+    expect(canAccessStaffRoute("ops", "/admin/service-areas")).toBe(false);
+    expect(canAccessStaffRoute("mechanic", "/admin/service-areas")).toBe(false);
     expect(canAccessStaffRoute("ops", "/marketplace/vehicles")).toBe(true);
     expect(canAccessStaffRoute("ops", "/staff")).toBe(false);
     expect(canAccessStaffRoute("mechanic", "/mechanic/jobs")).toBe(true);
